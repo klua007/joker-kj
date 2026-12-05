@@ -187,6 +187,15 @@ function menuModeFor(ctx, kind = 'main') {
       : null;
 
   const who = userInterface.getUserInterface(ctx, ctx);
+  /*
+   * LISTA NATIVA é o PADRÃO do produto e não é "modo global" — é o menu
+   * principal de verdade. Por isso ela vem antes do modo do chat/global:
+   * quem quer outro formato pede explicitamente (`!modo texto|botao|html`),
+   * e aí `who.saved` decide normalmente.
+   */
+  if (who.mode === 'lista' && !who.saved) {
+    return { mode: 'lista', source: 'default', reason: 'menu nativo (padrão)' };
+  }
   if (who.saved) {
     if (who.mode === 'html' && kind !== 'main' && kind !== 'admin' && kind !== 'membros' && kind !== 'categoria' && kind !== 'owner') {
       return { mode: 'text', source: 'user', reason: 'HTML só para menus' };
@@ -217,6 +226,29 @@ function menuModeFor(ctx, kind = 'main') {
 async function sendMainMenu(ctx) {
   const menuFormat = require('./menuFormat');
   const choice = menuModeFor(ctx, 'main');
+
+  /*
+   * LISTA NATIVA (novo padrão): o menu interativo de verdade — a janelinha de
+   * seleção do WhatsApp, com seções, submenus e navegação.
+   *
+   * O envio mora em menus/interactive.js (catálogo) + utils/interactiveMenus.js
+   * (envio/roteamento). Se a lista não puder ser enviada, o próprio módulo já
+   * entrega o texto numerado e a resposta por número continua funcionando —
+   * por isso aqui NÃO existe segundo caminho de fallback.
+   */
+  if (choice.mode === 'lista') {
+    try {
+      const catalogo = require('../menus/interactive');
+      const interactiveMenus = require('./interactiveMenus');
+      catalogo.ensureRegistered();
+      const resultado = await interactiveMenus.send(ctx, 'main');
+      if (resultado.ok) return true;
+    } catch (err) {
+      logger.warn({ err: err && err.message }, '[UI] lista nativa falhou — usando TEXTO');
+    }
+    await sendTextMainMenu(ctx);
+    return false;
+  }
 
   if (choice.mode === 'html') {
     const htmlOk =

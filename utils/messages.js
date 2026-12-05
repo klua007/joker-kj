@@ -193,11 +193,51 @@ function resolveSenderCandidates(m) {
 
 
 /**
+ * Desembrulha os wrappers que o WhatsApp usa para entregar uma mensagem:
+ * ephemeral ("temporária"), viewOnce/V2/V2Extension e editedMessage.
+ * Sem isso, uma resposta de lista dentro de mensagem temporária era perdida.
+ */
+function unwrapInteractive(m) {
+  let msg = m && m.message;
+  let guard = 0;
+  while (msg && guard++ < 5) {
+    if (msg.ephemeralMessage && msg.ephemeralMessage.message) {
+      msg = msg.ephemeralMessage.message;
+      continue;
+    }
+    if (msg.viewOnceMessage && msg.viewOnceMessage.message) {
+      msg = msg.viewOnceMessage.message;
+      continue;
+    }
+    if (msg.viewOnceMessageV2 && msg.viewOnceMessageV2.message) {
+      msg = msg.viewOnceMessageV2.message;
+      continue;
+    }
+    if (msg.viewOnceMessageV2Extension && msg.viewOnceMessageV2Extension.message) {
+      msg = msg.viewOnceMessageV2Extension.message;
+      continue;
+    }
+    if (msg.editedMessage && msg.editedMessage.message) {
+      msg = msg.editedMessage.message;
+      continue;
+    }
+    break;
+  }
+  return msg;
+}
+
+/**
  * Detecta payload de resposta interativa (botão ou lista).
  * Retorna { type, id } ou null.
+ *
+ * Cobre, na ordem em que o WhatsApp costuma entregar:
+ *   buttonsResponseMessage · listResponseMessage ·
+ *   templateButtonReplyMessage · interactiveResponseMessage(nativeFlow)
+ * e olha também `messageContextInfo` (singleSelectReply) para versões que
+ * confirmam a escolha ali em vez do corpo da lista.
  */
 function getInteractivePayload(m) {
-  const msg = m && m.message;
+  const msg = unwrapInteractive(m);
   if (!msg) return null;
   if (msg.buttonsResponseMessage) {
     return { type: 'button', id: msg.buttonsResponseMessage.selectedButtonId || null };
@@ -217,12 +257,21 @@ function getInteractivePayload(m) {
     if (nf && nf.paramsJson) {
       try {
         const p = JSON.parse(nf.paramsJson);
-        return { type: 'list', id: p.id || p.title || null };
+        return {
+          type: 'list',
+          id: p.id || p.selectedRowId || p.selectedId || p.title || null,
+        };
       } catch (_) {
         return { type: 'list', id: null };
       }
     }
     return { type: 'list', id: null };
+  }
+  // algumas versões entregam a confirmação fora do corpo, no contexto
+  const ctxInfo = msg.messageContextInfo;
+  if (ctxInfo && ctxInfo.singleSelectReply) {
+    const id = ctxInfo.singleSelectReply.selectedRowId;
+    if (id) return { type: 'list', id };
   }
   return null;
 }
@@ -271,6 +320,7 @@ module.exports = {
   unwrapViewOnce,
   isViewOnce,
   getInteractivePayload,
+  unwrapInteractive,
   splitCommand,
   isGroupJid,
   isStatusJid,

@@ -602,6 +602,14 @@ o prefixo: `menu` (abre o menu) e `prefixo` (ensina o prefixo e o `$menu`) —
 funcionam sozinhos, com anti-flood por pessoa. Usar o prefixo errado
 (`!menu` com prefixo `$`) também gera um aviso com o prefixo certo.
 
+**Menu nativo (padrão):** `!menu` entrega uma **LISTA nativa do WhatsApp** —
+imagem + título/descrição + botão **ABRIR MENU**; quem toca escolhe a opção e a
+ação real roda no bot (comando, categoria, mini games, aluguel, painel,
+prefixo, canal). A navegação tem “voltar”, é por pessoa e por chat, e se o
+envio da lista falhar o mesmo menu vai em texto numerado. Não precisa decorar
+comando nenhum: `!menulista`, `!menulista comandos` e `!menulista games` abrem
+direto. Detalhes: [MENUS-NATIVOS.md](MENUS-NATIVOS.md).
+
 Detalhes técnicos, tabela de modos e arquivos envolvidos:
 [INTERFACE-POR-USUARIO.md](INTERFACE-POR-USUARIO.md).
 

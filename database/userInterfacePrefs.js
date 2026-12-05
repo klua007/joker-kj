@@ -3,7 +3,9 @@
  *
  * Guarda, para cada pessoa, o formato de menu que ELA escolheu:
  *
- *   text      → TEXTO (padrão absoluto; imagem do menu + texto)
+ *   lista     → LISTA NATIVA (padrão do produto: a janelinha de seleção do
+ *               WhatsApp, com seções e navegação — menus/interactive.js)
+ *   text      → TEXTO (imagem do menu + texto completo numa mensagem)
  *   buttons   → BOTÃO (listas/botões convencionais que já existem)
  *   buttons2  → BOTÃO NOVO (botões interativos nativos do WhatsApp)
  *   html      → HTML (card richResponseMessage)
@@ -24,25 +26,32 @@
 const { prepare } = require('./database');
 
 /** Modos válidos (ordem de exibição nos menus de ajuda). */
-const MODES = Object.freeze(['text', 'buttons', 'buttons2', 'html']);
+const MODES = Object.freeze(['lista', 'text', 'buttons', 'buttons2', 'html']);
 
 const ALIASES = Object.freeze({
+  // "lista" = menu interativo nativo (a janelinha do WhatsApp)
+  lista: ['lista', 'list', 'nativo', 'menu', 'menulista', 'menuinterativo'],
   text: ['texto', 'text', 'txt'],
-  buttons: ['botao', 'botão', 'botoes', 'botões', 'button', 'buttons', 'lista'],
+  buttons: ['botao', 'botão', 'botoes', 'botões', 'button', 'buttons'],
   buttons2: ['botaonovo', 'botãonovo', 'botao novo', 'botão novo', 'novobotao', 'novo', 'new', 'interativo'],
   html: ['html', 'card', 'webview'],
 });
 
 /** Nome legível (usado nos comandos). */
 const LABELS = Object.freeze({
+  lista: '📋 LISTA NATIVA',
   text: '📝 TEXTO',
   buttons: '🔘 BOTÃO',
   buttons2: '✨ BOTÃO NOVO',
   html: '🌐 HTML',
 });
 
-/** O padrão do produto: TEXTO, sem precisar configurar nada. */
-const DEFAULT_MODE = 'text';
+/**
+ * O padrão do produto: LISTA NATIVA (menu interativo de verdade).
+ * Quem não configurou nada recebe a lista do WhatsApp; se o aparelho/versão
+ * não aceitar, o próprio envio cai para TEXTO sem que a pessoa perceba.
+ */
+const DEFAULT_MODE = 'lista';
 
 function nowIso() {
   return new Date().toISOString();

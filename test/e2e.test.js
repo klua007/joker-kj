@@ -81,15 +81,19 @@ async function main() {
     const list = sent.find((s) => s.content && Array.isArray(s.content.interactiveButtons));
     assert.ok(list, 'enviou lista nativa (interactiveButtons)');
     assert.ok(Buffer.isBuffer(list.content.image), 'imagem do menu acompanha a lista (mesma mensagem)');
-    // o corpo da lista traz o menu (header/perfil) — o título do seletor é o botão
+    // o corpo da lista é a mensagem de boas-vindas; o título/rodapé identificam o bot
     assert.ok(
-      /Usuário|Comandos|Menus|Categorias|menu/i.test(String(list.content.text || list.content.caption || '')),
-      'corpo com o menu (perfil/categorias)'
+      /Escolha|bem-vindo|menu/i.test(String(list.content.text || list.content.caption || '')),
+      'corpo da lista com a instrução'
     );
+    assert.ok(!/^\s*$/.test(String(list.content.title || '')), 'título do seletor preenchido');
     const params = JSON.parse(list.content.interactiveButtons[0].buttonParamsJson);
     const rows = (params.sections || []).flatMap((sec) => sec.rows || []);
     assert.ok(rows.length >= 3, 'linhas suficientes');
-    assert.ok(rows.some((r) => r.id === 'lua_nav_lua_main_menu_admin'), 'categoria admin presente');
+    // novo padrão: MENU NATIVO com navegação (ids lua:menu:main:*)
+    const ids = rows.map((r) => r.id);
+    assert.ok(ids.some((i) => /^lua:menu:main:/.test(i)), 'opções do menu nativo presentes');
+    assert.ok(ids.includes('lua:menu:main:comandos'), 'opção MENU DE COMANDOS');
     assert.strictEqual(sent.length, 1, 'exatamente uma mensagem (sem foto separada)');
     ok('2: !menu com lista nativa + imagem');
   } catch (e) { fail('2: !menu lista', e); }
@@ -146,8 +150,8 @@ async function main() {
     cooldown.reset('global', '*', 'menu');
     settings.setButtonsEnabled(false);
     sent.length = 0;
-    const ctx = await ctxFor(sock, mkMsg({ message: { conversation: '!menu' } }));
-    await commandHandler.runByName(ctx, 'menu');
+    const ctx = await ctxFor(sock, mkMsg({ message: { conversation: '!menutexto' } }));
+    await commandHandler.runByName(ctx, 'menutexto');
     // TEXTO = imagem do menu COM a legenda (uma mensagem só), identidade atual
     const txt = sent.find((s) => s.content && /𝙈𝙀𝙉𝙐/.test(String(s.content.caption || s.content.text || '')));
     assert.ok(txt, 'menu textual enviado');
@@ -155,7 +159,7 @@ async function main() {
     assert.ok(/Comandos|Prefixo|Usuário/i.test(String(txt.content.caption || '')), 'legenda com o menu completo');
     assert.ok(!sent.some((s) => s.content && (Array.isArray(s.content.sections) || Array.isArray(s.content.interactiveButtons))), 'sem lista interativa');
     settings.setButtonsEnabled(true);
-    ok('6: menu textual (botões OFF)');
+    ok('6: menu textual (!menutexto)');
   } catch (e) { fail('6: menu textual', e); }
 
   /* 7) não-dono é barrado em comando admin */

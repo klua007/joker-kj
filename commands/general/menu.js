@@ -83,7 +83,6 @@ module.exports = [
     commands: ['menutexto'],
     aliases: [
       'menusembotao',
-      'menulista',
       'menutradicional'
     ],
     category: 'general',
@@ -102,8 +101,7 @@ module.exports = [
     name: 'menubotao',
     commands: ['menubotao'],
     aliases: [
-      'menubotoes',
-      'menuinterativo'
+      'menubotoes'
     ],
     category: 'general',
     description:

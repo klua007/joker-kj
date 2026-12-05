@@ -69,6 +69,20 @@ const {
 const { registry } = require('../engine/plugins');
 miniApps.attach(buttonHandler);
 
+/*
+ * MENUS INTERATIVOS NATIVOS — rota única por prefixo.
+ *
+ * Os IDs das opções são dinâmicos (`lua:menu:main:comandos`), então registrar
+ * um handler por opção não escala. `registerPrefix` já existe no
+ * buttonHandler e é o mesmo mecanismo usado pelos mini-apps. A execução fica
+ * no gerenciador central (utils/interactiveMenus) — sem lógica espalhada.
+ */
+buttonHandler.registerPrefix('lua:menu:', async (ctx, id) => {
+  const { ensureRegistered } = require('../menus/interactive');
+  ensureRegistered();
+  await require('../utils/interactiveMenus').handleSelection(ctx, id);
+});
+
 const CONTROL_COMMANDS = new Set(['ping', 'pingraw', 'perf', 'debug', 'freio', 'status', 'bot']);
 
 /*

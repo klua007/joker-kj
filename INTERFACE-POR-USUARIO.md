@@ -16,11 +16,12 @@ Dois assuntos que andam juntos e valem para **todo mundo**:
 | Comando | O que faz |
 | --- | --- |
 | `!modo` | mostra o **seu** modo atual e como trocar |
-| `!modo texto` | **TEXTO** (padrão): **uma** mensagem com a imagem do menu + o menu completo na legenda |
+| `!modo lista` | **LISTA NATIVA** (padrão): a mensagem vira um seletor de verdade — a pessoa toca em **ABRIR MENU** e escolhe |
+| `!modo texto` | **TEXTO**: **uma** mensagem com a imagem do menu + o menu completo na legenda |
 | `!modo botao` | **BOTÃO**: as listas/menus interativos que já existem |
 | `!modo botao novo` | **BOTÃO NOVO**: botões rápidos nativos (até 3) + menu |
 | `!modo html` | **HTML**: card de menu (quando o aparelho/canal aceita) |
-| `!modo reset` | volta ao padrão (**TEXTO**) |
+| `!modo reset` | volta ao padrão (**LISTA NATIVA**) |
 
 Atalhos, todos **por pessoa**:
 
@@ -44,12 +45,14 @@ Atalhos, todos **por pessoa**:
 - Se o formato escolhido **não estiver disponível** naquele chat/aparelho (por
   exemplo HTML sem suporte, ou modo seguro ligado), a pessoa recebe **TEXTO** e
   a mensagem do `!modo` explica o motivo — o bot nunca fica mudo.
-- Quem nunca configurou nada recebe **TEXTO** por padrão.
+- Quem nunca configurou nada recebe **LISTA NATIVA** por padrão (`!modo lista`).
+  Quem preferir o menu completo em texto usa `!menutexto` ou `!modo texto`.
 
 ### O que cada modo entrega
 
 | Modo | Mensagens | Conteúdo |
 | --- | --- | --- |
+| LISTA NATIVA | 1 | imagem + título/descrição + botão **ABRIR MENU** → seletor nativo com as opções |
 | TEXTO | 1 | imagem do menu (`assets/menu.jpg`) + menu completo na legenda |
 | BOTÃO | 1 | lista/card interativo já existente (com imagem de cabeçalho) |
 | BOTÃO NOVO | 1–2 | mesma imagem + menu completo + até 3 botões rápidos |

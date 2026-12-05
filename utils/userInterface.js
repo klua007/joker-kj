@@ -61,6 +61,16 @@ function identitiesOf(userId) {
  */
 function supportOf(mode, ctx = {}) {
   if (mode === 'text') return { supported: true, reason: '' };
+  if (mode === 'lista') {
+    // lista nativa: respeita o modo seguro e precisa de sendMessage
+    if (safety.blocksInteractive()) {
+      return { supported: false, reason: 'modo seguro bloqueia listas nativas' };
+    }
+    if (!ctx || !ctx.socket || typeof ctx.socket.sendMessage !== 'function') {
+      return { supported: false, reason: 'socket sem envio de mensagens' };
+    }
+    return { supported: true, reason: '' };
+  }
   if (mode === 'buttons' || mode === 'buttons2') {
     if (safety.blocksInteractive()) {
       return { supported: false, reason: 'modo seguro bloqueia botões/listas' };
@@ -103,7 +113,7 @@ function getUserInterface(userId, ctx = {}) {
   const stored = prefs.get(aliases);
   const saved = stored.source === 'saved' ? stored.mode : null;
 
-  // Nada escolhido → TEXTO (sem precisar configurar).
+  // Nada escolhido → LISTA NATIVA (padrão do produto).
   let mode = saved || DEFAULT_MODE;
   let source = saved ? 'saved' : 'default';
   let support = supportOf(mode, ctx);
@@ -111,14 +121,15 @@ function getUserInterface(userId, ctx = {}) {
   // Preferência salva que não roda aqui → TEXTO neste contexto. O modo salvo
   // continua salvo (ele vale de novo quando o formato estiver disponível).
   if (!support.supported) {
+    // O padrão também pode não rodar aqui (ex.: modo seguro) → TEXTO, que sempre roda.
     return {
       userId: stored.userId || canonical || null,
-      mode: DEFAULT_MODE,
+      mode: 'text',
       saved,
       source: saved ? 'fallback' : 'default',
       supported: false,
       reason: support.reason,
-      label: prefs.labelOf(DEFAULT_MODE),
+      label: prefs.labelOf('text'),
     };
   }
 
@@ -151,6 +162,8 @@ function resolveRenderer(mode) {
       return 'buttons';
     case 'buttons2':
       return 'buttons2';
+    case 'lista':
+      return 'lista';
     case 'text':
     default:
       return 'text';

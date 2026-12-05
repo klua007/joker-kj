@@ -48,10 +48,19 @@ async function toBuffer(media) {
  * Envia LISTA interativa nativa (single_select) com cabeçalho de imagem.
  * @returns {Promise<boolean>} true se enviou (uma única mensagem)
  */
-async function sendListWithImage(sock, jid, { title, text, footer, sections, image, quoted }) {
+async function sendListWithImage(sock, jid, { title, text, footer, buttonText, sections, image, quoted, idPrefix }) {
   if (blocked()) return false;
 
   sections = listCapacity.prepareSections(sections);
+
+  /*
+   * `buttonText` = rótulo do botão que abre o seletor ("ABRIR MENU").
+   * Sem ele o botão mostrava o TÍTULO do card, o que ficava estranho e fugia
+   * do padrão do WhatsApp (botão curto). `idPrefix` permite que quem chama
+   * use ids já namespaceados (`lua:menu:main:`), mantendo os ids atuais
+   * intactos para os menus do projeto.
+   */
+  const prefixId = (id) => (idPrefix ? `${idPrefix}${id}` : id);
 
   const buf = await toBuffer(image);
   if (!buf) return false;
@@ -60,7 +69,7 @@ async function sendListWithImage(sock, jid, { title, text, footer, sections, ima
     {
       name: 'single_select',
       buttonParamsJson: JSON.stringify({
-        title: title || CONFIG.bot.name,
+        title: String(buttonText || title || CONFIG.bot.name).slice(0, 24),
         sections: sections.map((s) => ({
           title: s.title || title || CONFIG.bot.name,
           rows: s.rows.map((r) => ({
@@ -69,7 +78,7 @@ async function sendListWithImage(sock, jid, { title, text, footer, sections, ima
             description: r.description
               ? String(r.description).slice(0, 72)
               : '',
-            id: r.id,
+            id: prefixId(r.id),
           })),
         })),
       }),
@@ -209,6 +218,7 @@ async function sendList(
     buttonText = 'Selecionar',
     sections,
     quoted,
+    idPrefix,
   }
 ) {
   if (blocked()) {
@@ -273,7 +283,7 @@ async function sendList(
                       row.id ||
                       row.rowId ||
                       ''
-                    ),
+                    ) && (idPrefix ? `${idPrefix}${row.id || row.rowId}` : String(row.id || row.rowId || '')),
                 })
               ),
         })

@@ -137,20 +137,23 @@ async function main() {
   const prefix = settings.effectivePrefix();
 
   /* ------------------------------------------------------------------ */
-  /* 1) usuário novo → TEXTO                                             */
+  /* 1) usuário novo → LISTA NATIVA (padrão do produto)                   */
   /* ------------------------------------------------------------------ */
   try {
     settings.setButtonsEnabled(false);
     const who = ui.getUserInterface(NOVO, { socket: sock });
-    assert.strictEqual(who.mode, 'text', 'usuário novo → TEXTO');
+    assert.strictEqual(who.mode, 'lista', 'usuário novo → LISTA NATIVA');
     assert.strictEqual(who.source, 'default', 'sem preferência salva');
 
     const { sent: s } = await run('menu', [], NOVO);
-    assert.strictEqual(images(s).length, 1, 'menu TEXTO saiu com a imagem (UMA mensagem)');
-    assert.ok(/MENU/i.test(images(s)[0].content.caption || ''), 'a legenda é o próprio texto do menu');
+    // Novo padrão do produto: LISTA NATIVA (menu interativo de verdade).
+    const lista = s.find((x) => Array.isArray(x.content.interactiveButtons));
+    assert.ok(lista, 'usuário novo recebe a LISTA NATIVA (padrão)');
+    const params = JSON.parse(lista.content.interactiveButtons[0].buttonParamsJson);
+    assert.strictEqual(params.title, 'ABRIR MENU', 'botão = ABRIR MENU');
+    assert.ok(Buffer.isBuffer(lista.content.image), 'lista com a imagem do menu');
     assert.ok(!cards(s).length, 'usuário novo NÃO recebe card HTML');
-    assert.ok(!s.some((x) => Array.isArray(x.content.interactiveButtons)), 'usuário novo não recebe lista');
-    ok('1: usuário novo → TEXTO com imagem + legenda (sem configurar nada)');
+    ok('1: usuário novo → LISTA NATIVA (sem configurar nada)');
   } catch (e) {
     fail('1: usuário novo', e);
   }
@@ -164,7 +167,7 @@ async function main() {
     });
     assert.ok(texts(r.sent).some((t) => /Sua interface:.*HTML/i.test(t)), 'confirmou o HTML');
     assert.strictEqual(prefs.get(JOao).mode, 'html', 'banco: João = html');
-    assert.strictEqual(prefs.get(MARIA).mode, 'text', 'Maria não foi tocada');
+    assert.strictEqual(prefs.get(MARIA).mode, 'lista', 'Maria não foi tocada (segue no padrão)');
 
     // a escolha do usuário vale mesmo com o modo HTML GLOBAL desligado
     assert.strictEqual(settings.menuHtmlEnabled(), false, 'global continua desligado');
@@ -177,8 +180,11 @@ async function main() {
 
     const sm = await run('menu', [], MARIA);
     assert.strictEqual(cards(sm.sent).length, 0, 'Maria NÃO recebe HTML');
-    assert.strictEqual(images(sm.sent).length, 1, 'Maria continua no TEXTO com imagem');
-    ok('2: João → HTML; Maria permanece TEXTO (preferência individual, mesmo no grupo)');
+    assert.ok(
+      sm.sent.some((x) => Array.isArray(x.content.interactiveButtons)),
+      'Maria (sem preferência) recebe a LISTA NATIVA padrão'
+    );
+    ok('2: João → HTML; Maria fica no padrão LISTA NATIVA (preferência individual)');
   } catch (e) {
     fail('2: João HTML', e);
   }
@@ -202,8 +208,8 @@ async function main() {
     const linha = saida.split('\n').find((l) => l.startsWith('PERSIST:'));
     const st = JSON.parse(linha.replace('PERSIST:', ''));
     assert.strictEqual(st.joao, 'html', 'João continua HTML depois do reinício (lido pelo LID)');
-    assert.strictEqual(st.maria, 'text', 'Maria continua TEXTO');
-    assert.strictEqual(st.novo, 'text', 'usuário novo continua no padrão');
+    assert.strictEqual(st.maria, 'lista', 'Maria continua no padrão LISTA NATIVA');
+    assert.strictEqual(st.novo, 'lista', 'usuário novo continua no padrão');
     assert.strictEqual(st.ef, 'html', 'interface efetiva do João = HTML');
     ok('3: preferências sobrevivem ao reinício (banco)');
   } catch (e) {
@@ -316,7 +322,7 @@ async function main() {
 
     // preferência inválida no banco → TEXTO
     database.get().prepare("UPDATE user_ui_prefs SET mode = 'xis' WHERE user_id = ?").run(CARLOS);
-    assert.strictEqual(ui.getUserInterface(CARLOS, { socket: sock }).mode, 'text', 'valor inválido no banco → TEXTO');
+    assert.strictEqual(ui.getUserInterface(CARLOS, { socket: sock }).mode, 'lista', 'valor inválido no banco → padrão (LISTA NATIVA)');
     prefs.set(CARLOS, 'text', [CARLOS]);
     ok('7: formato incompatível (sem relay / modo seguro / lixo no banco) → TEXTO');
   } catch (e) {
@@ -333,7 +339,7 @@ async function main() {
     assert.ok(fs.statSync(res.path).size > 1000, 'arquivo não está vazio');
 
     // menu TEXTO = imagem + legenda (UMA mensagem), nunca "foto solta"
-    const { sent: s } = await run('menu', [], NOVO);
+    const { sent: s } = await run('menutexto', [], NOVO);
     assert.strictEqual(s.length, 1, 'uma única mensagem');
     assert.strictEqual(images(s).length, 1, 'com imagem');
     assert.ok(String(images(s)[0].content.caption || '').length > 500, 'legenda traz o menu completo');
@@ -417,7 +423,7 @@ async function main() {
     await run('modo', ['botao'], JOao_LID, GROUP, { ctx: { identidades: [JOao_LID] } });
     assert.strictEqual(prefs.get(JOao_LID).mode, 'buttons', 'comando com LID grava para a pessoa');
     assert.strictEqual(prefs.get(JOao).mode, 'buttons', 'e o PN enxerga a mesma escolha');
-    assert.strictEqual(prefs.get(GROUP).mode, 'text', 'o GRUPO nunca vira dono de preferência');
+    assert.strictEqual(prefs.get(GROUP).mode, 'lista', 'o GRUPO nunca vira dono de preferência');
     prefs.reset(JOao);
     ok('10: JID/LID/número com device → mesma preferência (sem contas duplicadas)');
   } catch (e) {
