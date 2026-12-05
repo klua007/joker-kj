@@ -239,7 +239,8 @@ async function main() {
     await commandHandler.handleMessage(sockNo, mkMsg(`${prefix}ping2`));
     const fallback = sent.filter((s) => s.text).map((s) => s.text).join('\n');
     assert.ok(/SYSTEM PING/.test(fallback), 'fallback textual com identidade JOKER KJ');
-    assert.ok(/Beyond the ordinary/.test(fallback), 'tagline no fallback');
+    // rodapé de identidade do fallback (string fixa do comando, não do tema)
+    assert.ok(/WHY SO SERIOUS/i.test(fallback), 'rodapé de identidade no fallback');
 
     // em GRUPO com relayMessage → também tenta o card HTML (mesmo padrão cobrinha)
     const GROUP = '120363411784060909@g.us';

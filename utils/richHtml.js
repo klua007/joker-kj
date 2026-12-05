@@ -17,20 +17,27 @@ const crypto = require('crypto');
 
 
 /*
- * Idempotência curta para Rich HTML.
+ * Idempotência de Rich HTML — SOMENTE entrega repetida da MESMA ação.
  *
- * Alguns caminhos interativos podem entregar a mesma ação mais de uma vez em
- * uma janela muito curta. O relay em si deve continuar sendo feito uma única
- * vez para o mesmo conteúdo/chat. A chave usa o HTML antes de gerar o
- * response_id aleatório, portanto duas tentativas realmente idênticas colidem.
+ * O problema real: alguns caminhos interativos entregam o mesmo clique duas
+ * vezes (stanza duplicada/retransmitida) em paralelo. O relay deve sair uma
+ * vez só nesse caso. Antes existia uma janela de 8s que suprimia também
+ * pedidos LEGÍTIMOS e sequenciais (abrir o mesmo painel de jogo duas vezes
+ * seguidas ficava sem card, em silêncio). Agora a supressão vale só enquanto
+ * o MESMO conteúdo está EM VOO (promise pendente) — duas entregas simultâneas
+ * colidem, duas ações sequenciais do usuário são sempre atendidas.
+ *
+ * `RICH_HTML_DEDUPE_MS` continua valendo como "carência" curta depois do
+ * envio concluído (janela mínima de 1000ms para não atrapalhar nada); 0
+ * desliga. A chave usa o HTML antes do response_id aleatório.
  */
 const recentHtml = new Map();
-const DEFAULT_DEDUPE_MS = 8000;
+const DEFAULT_DEDUPE_MS = 0;
 const MAX_DEDUPE_ENTRIES = 256;
 
 function dedupeWindowMs() {
   const raw = Number(process.env.RICH_HTML_DEDUPE_MS);
-  if (Number.isFinite(raw) && raw >= 1000 && raw <= 60000) {
+  if (Number.isFinite(raw) && raw >= 0 && raw <= 60000) {
     return Math.floor(raw);
   }
   return DEFAULT_DEDUPE_MS;
@@ -133,14 +140,23 @@ async function sendHtml(sock, jid, html, opts = {}) {
   const dedupeKey = htmlDedupeKey(jid, html, opts);
   const previous = recentHtml.get(dedupeKey);
 
-  if (previous && previous.expiresAt > now) {
+  // 1) o MESMO payload ainda está em voo → é entrega duplicada da mesma ação
+  if (previous && previous.promise) {
+    console.log('[WA] Rich HTML duplicado suprimido', {
+      targetJid: jid,
+      title: opts.title || 'JOKER KJ',
+      motivo: 'envio em voo',
+    });
+    return previous.promise;
+  }
+
+  // 2) carência opcional depois do envio (desligada por padrão)
+  if (previous && ttl > 0 && previous.expiresAt > now) {
     console.log('[WA] Rich HTML duplicado suprimido', {
       targetJid: jid,
       title: opts.title || 'JOKER KJ',
       ttlMs: Math.max(0, previous.expiresAt - now),
     });
-
-    if (previous.promise) return previous.promise;
     return previous.result || { deduped: true };
   }
 

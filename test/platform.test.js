@@ -443,9 +443,9 @@ async function main() {
   await expectReply('cmd: !data', 'data', [], /^📅/);
   await expectReply('cmd: !hora', 'hora', [], /^🕐/);
   await expectReply('cmd: !botinfo', 'botinfo', [], /Comandos:/);
-  await expectReply('cmd: !aistatus', 'aistatus', [], /STATUS DA IA/);
+  await expectReply('cmd: !aistatus', 'aistatus', [], /𝙎𝙏𝘼𝙏𝙐𝙎|STATUS/);
   await expectReply('cmd: !userinfo', 'userinfo', [], /^👤/);
-  await expectReply('cmd: !ia (indisponível sem Groq)', 'ia', ['quanto é 15% de 80'], /IA indisponível/);
+  await expectReply('cmd: !ia (indisponível sem Groq)', 'ia', ['quanto é 15% de 80'], /Mente Joker indisponível|IA indisponível/i);
 
   /* -------------------- telas de menu registradas --------------------- */
   try {

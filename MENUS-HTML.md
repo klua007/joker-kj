@@ -367,7 +367,7 @@ Variáveis opcionais (não precisam ser definidas):
 
 | Variável | Padrão | Para que serve |
 |---|---|---|
-| `MENU_HTML_MAX_BYTES` | `120000` | teto do documento enviado; se passar, o card corta comandos e avisa |
+| `MENU_HTML_MAX_BYTES` | `120000` | teto **por card**. Documento maior que isso NÃO volta ao texto: é dividido em cards coerentes por categoria (rótulo `• i/n`), sem cortar comando |
 | `MENU_HTML_MAX_PER_CAT` | `30` | máximo de comandos por categoria no card |
 | `MENU_HTML_HEIGHT` | `640` | altura do card em px (240–900); o card ainda encolhe se o WebView for menor (ver §2.2) |
 | `MENU_HTML_STEP` | `0.7` | quanto cada toque das setas anda, como fração da área visível (aceita 0.05–1) |
@@ -650,7 +650,7 @@ na configuração.
 | Arquivo | Papel |
 |---|---|
 | `utils/menuFormat.js` | decisão única do formato (ligado/desligado, modo seguro, `--texto`, fallback) |
-| `menus/html/index.js` | monta e envia o documento; altura fixa, teto de tamanho e corte adaptativo |
+| `menus/html/index.js` | monta e envia o documento; altura fixa, teto por card e divisão em cards por categoria quando o catálogo não cabe em um |
 | `menus/html/dimensoes.js` | **todos os números de tamanho** do card (escala, altura, largura, alvos de toque, folgas) — um lugar só para ajustar (ver §2.2) |
 | `menus/html/data.js` | categorias e comandos vindos do registro |
 | `menus/html/actions.js` | **regras do “Usar”**: lê os argumentos do `usage`, valida, monta o comando, deriva requisitos e avisos (funções puras, testáveis sem DOM) |

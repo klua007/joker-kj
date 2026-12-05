@@ -22,7 +22,7 @@ assert.equal(
 assert.equal(greeting.resolveGreetingTemplate('{usuario} {usuario}', context), 'Karma Karma');
 assert.equal(greeting.resolveGreetingTemplate('{banana}', context), '{banana}');
 assert.equal(greeting.resolveGreetingTemplate('{nome} {numero} {membros} {prefix}', context), 'Karma +55 19 *****-4235 198 ,');
-assert.equal(greeting.resolveGreetingTemplate('Olá\n{grupo}', context), 'Olá\nLua Desenvolvimento');
+assert.equal(greeting.resolveGreetingTemplate('Olá\n{grupo}', context), 'Olá\nJoker KJ Desenvolvimento');
 const previewPayload = greeting.buildGreetingPayload('Linha A\nLinha B\nLinha C', context, { type: 'WELCOME' });
 assert.strictEqual(previewPayload.renderedText, 'Linha A\nLinha B\nLinha C');
 assert.notStrictEqual(previewPayload.renderedText, greeting.DEFAULTS.welcome);

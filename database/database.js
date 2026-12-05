@@ -897,7 +897,28 @@ const MIGRATIONS = [
     created_at TEXT NOT NULL,
     created_by TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1
-  );`
+  );`,
+
+  // 44 — INTERFACE POR USUÁRIO (TEXTO · BOTÃO · BOTÃO NOVO · HTML)
+  //
+  // Preferência INDIVIDUAL de apresentação dos menus. Cada usuário escolhe a
+  // sua; nada aqui é por grupo e nada altera a escolha de outra pessoa.
+  // A chave é a identidade canônica (PN preferido) e `user_ui_pref_aliases`
+  // guarda TODAS as formas conhecidas (PN, LID, com/sem dispositivo) para a
+  // mesma pessoa ser reconhecida em qualquer chat — inclusive em grupos LID,
+  // onde o remetente chega sem telefone. Padrão: TEXTO (quem nunca configurou
+  // não precisa configurar nada).
+  `CREATE TABLE IF NOT EXISTS user_ui_prefs (
+    user_id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL DEFAULT 'text',
+    updated_at TEXT DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS user_ui_pref_aliases (
+    alias TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    updated_at TEXT DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_ui_pref_aliases_user ON user_ui_pref_aliases(user_id);`,
 
 ];
 

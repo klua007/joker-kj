@@ -13,7 +13,8 @@ const user = '5511999999999@s.whatsapp.net';
 const key = premium.createKey('USER', premium.parseDuration('30s'), 'owner@s.whatsapp.net');
 assert(/^LUA-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(key.key));
 assert.strictEqual(premium.getKey(key.id).status, 'UNUSED');
-assert(!database.get().prepare('premium_plaintext_check', 'SELECT 1 FROM activation_keys WHERE key_hash=?').get(key.key));
+// a chave NUNCA é salva em texto puro: no banco só existe o hash
+assert(!database.get().prepare('SELECT 1 FROM activation_keys WHERE key_hash=?').get(key.key));
 const result = premium.redeem({ isGroup: false, sender: user, identidades: [user] }, key.key);
 assert.strictEqual(result.scope, 'USER');
 assert.strictEqual(premium.hasUserVip(user), true);

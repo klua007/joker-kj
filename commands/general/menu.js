@@ -76,7 +76,7 @@ module.exports = [
       await ctx.reply(maybeReadMore(lines.join('\n')));
     },
   },
-,
+
   /* LUA_MENU_MODE_ALIASES_V2 */
   {
     name: 'menutexto',

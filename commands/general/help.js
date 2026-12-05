@@ -112,8 +112,10 @@ module.exports = [
       if (cmd.mediaRequired) reqs.push('Requer imagem/vídeo anexado ou respondido');
       if (cmd.mentionRequired) reqs.push('Requer menção (@usuário) ou resposta');
 
+      // Prefixo do DONO em TODAS as ocorrências da sintaxe
+      // (`!anti lista | !anti <tipo> on|off` — não só a primeira).
       const dynamicUsage = cmd.usage
-        ? cmd.usage.replace(/^[!/.]/, ctx.prefix)
+        ? usageWithPrefix(cmd.usage, ctx.prefix, `${ctx.prefix}${cmd.name}`)
         : `${ctx.prefix}${cmd.name}`;
 
       const lines = [

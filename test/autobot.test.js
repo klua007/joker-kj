@@ -564,11 +564,11 @@ async function main() {
     /* 10a: cargo x9 — membro comum ganha poderes de moderação */
     autobot.setEnabled(GID, 'cargox9', true);
     const before = await run('advertir', ['@' + MEMBER.split('@')[0], 'teste'], MEMBER);
-    assert.ok(hasText(before.sent, /Apenas administradores/), '10a: sem cargo x9 é bloqueado');
+    assert.ok(hasText(before.sent, /Apenas administradores|Só administradores/), '10a: sem cargo x9 é bloqueado');
     await run('cargox9', ['add', '@' + MEMBER.split('@')[0]], ADMIN);
     assert.ok(groups.getList(GID, 'x9').includes(MEMBER), '10a: membro adicionado ao cargo x9');
     const after = await run('advertir', ['@' + MEMBER.split('@')[0], 'teste'], MEMBER);
-    assert.ok(!hasText(after.sent, /Apenas administradores/), '10a: com cargo x9 tem permissão');
+    assert.ok(!hasText(after.sent, /Apenas administradores|Só administradores/), '10a: com cargo x9 tem permissão');
     const list = await run('cargox9', ['list'], ADMIN);
     assert.ok(hasText(list.sent, /CARGO X9/), '10a: list do cargo');
     await run('cargox9', ['remove', '@' + MEMBER.split('@')[0]], ADMIN);

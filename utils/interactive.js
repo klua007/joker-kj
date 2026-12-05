@@ -429,6 +429,67 @@ async function sendList(
 
 
 /**
+ * BOTÕES NATIVOS (BOTÃO NOVO) — texto do menu + até 3 botões interativos,
+ * com a imagem do menu no cabeçalho quando disponível.
+ *
+ * É o formato mais leve (não abre seletor nem card): o texto completo continua
+ * na mensagem e os botões atuam como atalhos.
+ *
+ * @returns {Promise<boolean>} true = enviou
+ */
+async function sendQuickButtons(
+  sock,
+  jid,
+  {
+    text,
+    title,
+    footer,
+    buttons,
+    image,
+    quoted,
+  } = {}
+) {
+  if (blocked()) return false;
+
+  const list =
+    (Array.isArray(buttons) ? buttons : [])
+      .filter(Boolean)
+      .slice(0, 3);
+
+  if (!list.length) return false;
+
+  const buf = image ? await toBuffer(image) : null;
+
+  const payload = {
+    interactiveButtons: list,
+    title: title || CONFIG.bot.name,
+    footer: footer || CONFIG.bot.name,
+  };
+
+  // o vendor põe a legenda no corpo quando há mídia e `caption` é usado
+  if (buf) {
+    payload.image = buf;
+    payload.caption = String(text || '');
+  } else {
+    payload.text = String(text || '');
+  }
+
+  try {
+    await sock.sendMessage(jid, payload, { quoted });
+    return true;
+  } catch (err) {
+    logger.warn(
+      {
+        err: err && err.message,
+      },
+      'botões nativos (BOTÃO NOVO) falharam'
+    );
+    return false;
+  }
+}
+
+
+/**
  * Envia mensagem com botões (máx. 3).
  * headerType: 1 = texto, 4 = imagem.
  */
@@ -548,6 +609,7 @@ async function sendButtons(
 
 
 module.exports = {
+  sendQuickButtons,
   sendList,
   sendListNative,
   sendListWithImage,

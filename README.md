@@ -22,6 +22,7 @@ Bot WhatsApp **modular, estável, seguro e profissional**, construído com **Nod
 - [Jogos com aposta (caça ao tesouro e tigrinho)](#jogos-com-aposta-caça-ao-tesouro-e-tigrinho)
 - [Restrição de conta / segurança de envio](#restrição-de-conta--segurança-de-envio)
 - [Horário do grupo, reações e aparência](#horário-do-grupo-reações-e-aparência)
+- [Interface por usuário e prefixo](#interface-por-usuário-e-prefixo)
 - [Recuperação](#recuperação)
 - [Desenvolvimento](#desenvolvimento)
 - [Testes](#testes)
@@ -258,7 +259,7 @@ Todas as variáveis ficam em `.env` (nunca versionado). Veja `.env.example` comp
 |----------|-----------|
 | `BUTTONS_ENABLED` | Botões interativos no menu (`true`/`false`). Só é afetado se você ligar `SAFE_MODE=1` |
 | `LUA_THEME` | Tema visual (`LUA_NIGHT`, `LUA_VIOLET`, `LUA_GALAXY`, etc.) |
-| `LUA_UI_MODE` | Modo de menu (`text`, `buttons`, `auto`) |
+| `LUA_UI_MODE` | Modo de menu PADRÃO (`text`, `buttons`, `auto`). Cada pessoa pode trocar o dela com `!modo` (ver [Interface por usuário](#interface-por-usuário-e-prefixo)) |
 | `LUA_READMORE` | "Ler mais" em mensagens longas |
 | `BOT_TIMEZONE` | Fuso do `!horariogrupo` (padrão `America/Sao_Paulo`) |
 
@@ -572,6 +573,34 @@ presente, perfil, avatar, gado e os outros medidores, zoar, ship…). Ordem:
 @menção → mensagem respondida → número digitado (onde o comando aceita).
 Responder a uma mensagem **do bot** não conta como alvo. Resolvedor único:
 `utils/alvo.js`.
+
+---
+
+## Interface por usuário e prefixo
+
+Cada pessoa escolhe **como vê os menus**, e essa escolha é só dela: vale em
+todos os chats (grupos e privado), sobrevive a reinício e nunca muda a
+interface dos outros. Quem nunca configurou recebe **TEXTO**.
+
+| Comando | O que faz |
+| --- | --- |
+| `!modo` | mostra o **seu** modo atual |
+| `!modo texto` | TEXTO (padrão): imagem do menu + menu completo na legenda, numa mensagem |
+| `!modo botao` | BOTÃO: listas/menus interativos já existentes |
+| `!modo botao novo` | BOTÃO NOVO: botões rápidos nativos + menu |
+| `!modo html` | HTML: card de menu (quando disponível) |
+| `!modo reset` | volta ao padrão (TEXTO) |
+| `!texto`, `!botaonovo on\|off`, `!html on\|off`, `!botao on\|off` | atalhos equivalentes |
+
+Se o formato escolhido não estiver disponível no aparelho/canal, a pessoa
+recebe TEXTO e a mensagem do `!modo` informa o motivo — o bot nunca fica mudo.
+
+**Prefixo:** todo comando exige o prefixo definido pelo dono (`!prefixo <char>`
+ou `BOT_PREFIX`). Nenhum comando funciona sem prefixo, e todas as mensagens de
+ajuda/menus mostram o prefixo real (com `$`, aparece `$menu`).
+
+Detalhes técnicos, tabela de modos e arquivos envolvidos:
+[INTERFACE-POR-USUARIO.md](INTERFACE-POR-USUARIO.md).
 
 ## Recuperação
 

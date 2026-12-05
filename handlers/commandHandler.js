@@ -35,6 +35,7 @@ const perf = require('../utils/perf');
 const antiBan = require('../utils/antiBan');
 const contextReact = require('../utils/contextReact');
 const prefixReply = require('../utils/prefixReply');
+const prefixText = require('../utils/prefixText');
 const pvPolicy = require('../utils/pvPolicy');
 const captchaManager = require('../utils/captchaManager');
 const safety = require('../utils/safety');
@@ -322,15 +323,19 @@ async function buildContext(sock, msg) {
       await antiBan.simulateTyping(sock, remoteJid, t, 'composing');
       const promoButton = require('../utils/promoButton');
 
+      // Prefixo do DONO em todo texto de ajuda: `!modo` vira `$modo` se o
+      // prefixo ativo for `$`. Ponto único — vale para todos os comandos.
+      const textoFinal = prefixText.aplicar(String(t), ctx);
+
       const content =
         opts.promo === false || !ctx.command
           ? (
               opts.mentions && opts.mentions.length
-                ? { text: String(t), mentions: opts.mentions }
-                : { text: String(t) }
+                ? { text: textoFinal, mentions: opts.mentions }
+                : { text: textoFinal }
             )
           : promoButton.mergeTextPayload(
-              t,
+              textoFinal,
               {
                 mentions: opts.mentions,
               }
@@ -416,10 +421,11 @@ async function buildContext(sock, msg) {
     const promoButton =
       require('../utils/promoButton');
 
+    const captionFinal = prefixText.aplicar(String(caption || ''), ctx);
     const finalCaption =
       ctx.command && opts.promo !== false
-        ? promoButton.mergeCaption(caption)
-        : caption;
+        ? promoButton.mergeCaption(captionFinal)
+        : captionFinal;
 
     await antiBan.simulateTyping(
       sock,
@@ -445,10 +451,11 @@ async function buildContext(sock, msg) {
     const promoButton =
       require('../utils/promoButton');
 
+    const captionFinal = prefixText.aplicar(String(caption || ''), ctx);
     const finalCaption =
       ctx.command && opts.promo !== false
-        ? promoButton.mergeCaption(caption)
-        : caption;
+        ? promoButton.mergeCaption(captionFinal)
+        : captionFinal;
 
     await antiBan.simulateTyping(
       sock,
@@ -1044,17 +1051,22 @@ async function handleMessage(sock, msg, type, transportMeta = {}) {
     // resposta citando uma mensagem DA CONTA CONECTADA (metadados reais da citação)
     const respondeBot = contextReact.respondeAoBot(sock, msg);
     const pvSilencioso = !ctx.isGroup && !ctx.isOwner && CONFIG.security?.silentPv;
-    if (bare === 'prefixo' || bare === 'prefix' || (respondeBot && prefixReply.ehPedidoDePrefixo(ctx.text))) {
+
+    /*
+     * REGRA DO DONO: TODO comando exige o prefixo configurado.
+     *
+     * Antes, "menu", "menuprincipal", "prefixo" e "prefix" funcionavam SOZINHOS
+     * (sem prefixo) — um atalho que ignorava a escolha do dono. Agora:
+     *   - `menuprefix` continua atendida pelo comando `menu` (via prefixo);
+     *   - um pedido de prefixo ("qual o prefixo?") só é respondido quando a
+     *     mensagem CITA o bot (respondeBot) — pergunta aberta num grupo não é
+     *     atendida, mantendo o silêncio que o projeto já tinha.
+     * Nada aqui executa comando sem prefixo.
+     */
+    if (respondeBot && prefixReply.ehPedidoDePrefixo(ctx.text)) {
       if (pvSilencioso) return;
       contextReact.reagirTopico(ctx, 'tecnico');
       await ctx.reply(prefixReply.textoPrefixo(ctx));
-      return;
-    }
-
-    if (bare === 'menu' || bare === 'menuprincipal') {
-      if (pvSilencioso) return;
-      contextReact.reagirTopico(ctx, 'menu');
-      await require('../utils/buttons').sendMainMenu(ctx);
       return;
     }
     if ((bare === '0' || bare === 'voltar') && numberFallback.getNumberMenu(ctx.remoteJid)) {

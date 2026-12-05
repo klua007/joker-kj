@@ -88,6 +88,35 @@ async function abrir(ctx, opts = {}) {
       ? settings.navigationMode(ctx.remoteJid)
       : null;
 
+  /*
+   * PREFERÊNCIA DO USUÁRIO (individual, global para aquela pessoa).
+   * Quem escolheu `!modo texto` / `!modo botao` / `!modo botao novo` NUNCA
+   * recebe card — independentemente do chat ou do flag global. Quem escolheu
+   * `!modo html` recebe card quando o formato estiver permitido. Sempre houve
+   * um jeito de pedir HTML mesmo com o global desligado (o usuário pediu),
+   * e o oposto também vale: o global ligado não força HTML em quem escolheu
+   * texto.
+   */
+  let userChoice = null;
+  try {
+    userChoice = require('./userInterface').getUserInterface(ctx, ctx);
+  } catch (_) {
+    userChoice = null;
+  }
+  if (userChoice && userChoice.saved) {
+    if (userChoice.mode !== 'html') return false;
+    if (!htmlPermitido()) return false;
+    if (!ctx || typeof ctx.reply !== 'function' || !ctx.socket) return false;
+    try {
+      return await require('../menus/html').enviar(ctx, opts);
+    } catch (err) {
+      try {
+        require('./logger').child('menuFormat').warn({ err: err && err.message }, 'falha no menu HTML (escolha do usuário) — tradicional');
+      } catch (_) {}
+      return false;
+    }
+  }
+
   // escolha explícita deste chat tem prioridade sobre os flags globais
   if (chatMode && chatMode !== 'html') return false;
 

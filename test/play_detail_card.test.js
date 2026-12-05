@@ -29,6 +29,7 @@ assert.ok(!card.includes('`,'));
 assert.ok(!card.includes('Biografia'));
 
 const initial = playPresentation.formatInitialPlayMessage([{ title: 'Faixa', duration: 60 }]);
-assert.strictEqual((initial.match(/JOKER KJ • PLAY/g) || []).length, 1);
+assert.strictEqual((initial.match(/𝙋𝙇𝘼𝙔/g) || []).length, 1, 'cabeçalho PLAY único (layout atual)');
+assert.ok(/╭─〔 🃏 01 〕─╮/.test(initial), 'opção numerada no layout atual');
 
 console.log('✅ Card complementar do Play: metadados, campos ausentes, prefixo e URL sem aspas');

@@ -87,9 +87,17 @@ function applyReadMore(
   return out.join('\n');
 }
 
-async function send(
+/**
+ * Aplica skin/join-label/readmore ao texto do menu — SEM enviar.
+ *
+ * Existe para o caminho TEXTO com imagem (imagem + legenda numa mensagem só):
+ * a legenda precisa ser exatamente o mesmo texto de antes, então a composição
+ * ficou num lugar só (`send()` continua chamando `compose()` e enviando).
+ */
+function compose(
   ctx,
-  text
+  text,
+  opts = {}
 ) {
   let output =
     luaMenuSkin.skinText(
@@ -113,6 +121,20 @@ async function send(
       output
     );
 
+  void opts;
+  return output;
+}
+
+async function send(
+  ctx,
+  text
+) {
+  const output =
+    compose(
+      ctx,
+      text
+    );
+
   /*
    * UMA mensagem.
    */
@@ -125,5 +147,6 @@ async function send(
 
 module.exports = {
   send,
+  compose,
   applyReadMore,
 };

@@ -15,6 +15,18 @@ function clearCache() {
 }
 
 async function main() {
+  // O branding persistido (data/branding.json) vence o .env. Para este teste
+  // avaliar SÓ as variáveis de ambiente, ele é neutralizado e restaurado no fim.
+  const fs = require('fs');
+  const path = require('path');
+  const brandingFile = path.resolve(__dirname, '..', 'data', 'branding.json');
+  const brandingAntes = fs.existsSync(brandingFile)
+    ? fs.readFileSync(brandingFile, 'utf8')
+    : null;
+  const restaurar = () => {
+    if (brandingAntes !== null) fs.writeFileSync(brandingFile, brandingAntes);
+  };
+
   // 1) PREFIX do Termux (caminho) NUNCA pode virar o prefixo do bot
   clearCache();
   process.env.PREFIX = '/data/data/com.termux/files/usr';
@@ -62,6 +74,7 @@ async function main() {
   db.close();
   console.log('✅ 4/4: effectivePrefix ignora prefixo corrompido (caminho) no banco');
 
+  restaurar();
   process.exit(0);
 }
 

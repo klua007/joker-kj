@@ -27,31 +27,32 @@ function fail(msg, err) { falhas++; console.error('❌ ' + msg, err); }
 async function runTests() {
   console.log('=== TESTES DA REFORMULAÇÃO DO PLAY ===\n');
 
-  // 1. Mensagem inicial exata
+  // 1. Mensagem inicial (layout atual do Joker Voice)
   try {
     const results = [
       { title: 'Queen - Bohemian Rhapsody (Live at Wembley)', duration: '05:55' },
-      { title: 'Queen - Don\'t Stop Me Now', duration: 210 },
+      { title: "Queen - Don't Stop Me Now", duration: 210 },
       { title: 'Radiohead - Creep (Acoustic)', duration: null },
     ];
     const initial = playPresentation.formatInitialPlayMessage(results);
 
-    assert.ok(initial.includes('*JOKER KJ • PLAY*'), 'Cabeçalho JOKER KJ • PLAY presente');
-    assert.ok(initial.includes('━━━━━━━━━━━━━━'), 'Divisória presente');
-    assert.ok(initial.includes('*01*  *Queen - Bohemian Rhapsody (Live at Wembley)*'), 'Opção 01 formatada');
-    assert.ok(initial.includes('Duração · 05:55'), 'Duração 01 formatada');
-    assert.ok(initial.includes('*02*  *Queen - Don\'t Stop Me Now*'), 'Opção 02 formatada');
-    assert.ok(initial.includes('Duração · 03:30'), 'Duração numérica convertida');
-    assert.ok(initial.includes('*03*  *Radiohead - Creep (Acoustic)*'), 'Opção 03 formatada');
-    assert.ok(initial.includes('Duração · Não informada'), 'Duração nula tratada honestamente');
-    assert.ok(initial.includes('_Escolha uma opção abaixo._'), 'Texto final de instrução');
+    assert.ok(initial.includes('𝙋𝙇𝘼𝙔'), 'Cabeçalho PLAY presente');
+    assert.ok(initial.includes('Q'), 'cabeçalho com identidade do bot');
+    assert.ok(/╭─〔 🃏 01 〕─╮/.test(initial), 'Opção 01 formatada');
+    assert.ok(initial.includes('│ 🎵 Queen - Bohemian Rhapsody (Live at Wembley)'), 'Título 01');
+    assert.ok(initial.includes('│ ⏱️ 05:55'), 'Duração 01 formatada');
+    assert.ok(initial.includes('│ 🎵 Queen - Don\'t Stop Me Now'), 'Título 02');
+    assert.ok(initial.includes('│ ⏱️ 03:30'), 'Duração numérica convertida');
+    assert.ok(initial.includes('│ 🎵 Radiohead - Creep (Acoustic)'), 'Título 03');
+    assert.ok(initial.includes('│ ⏱️ Não informada'), 'Duração nula tratada honestamente');
+    assert.ok(initial.includes('♠ Escolha uma opção abaixo.'), 'Texto final de instrução');
 
     // NUNCA conter links, curtidas, visualizações ou comando de letra na resposta inicial
     assert.ok(!initial.includes('http'), 'Sem links na resposta inicial');
     assert.ok(!initial.includes('Visualizações'), 'Sem visualizações na resposta inicial');
     assert.ok(!initial.includes('Curtidas'), 'Sem curtidas na resposta inicial');
     assert.ok(!initial.includes('letra'), 'Sem menção a letra na resposta inicial');
-    ok('1: Apresentação inicial limpa, elegante e fiel ao layout de referência');
+    ok('1: Apresentação inicial fiel ao layout atual do Joker Voice');
   } catch (e) { fail('1: Apresentação inicial', e); }
 
   // 2. Mensagem complementar pós-mídia
@@ -61,9 +62,9 @@ async function runTests() {
       'https://www.youtube.com/watch?v=fJ9rUzIMcZQ',
       '.'
     );
-    assert.ok(comp.includes('*Queen - Bohemian Rhapsody*'), 'Título presente');
-    assert.ok(comp.includes('Link: "https://www.youtube.com/watch?v=fJ9rUzIMcZQ"'), 'Link formatado');
-    assert.ok(comp.includes('Letra: ".letra https://www.youtube.com/watch?v=fJ9rUzIMcZQ"'), 'Comando de letra com prefixo ativo (.)');
+    assert.ok(comp.includes('🎵 *Queen - Bohemian Rhapsody*'), 'Título presente');
+    assert.ok(comp.includes('🔗 Link: https://www.youtube.com/watch?v=fJ9rUzIMcZQ'), 'Link formatado');
+    assert.ok(comp.includes('📝 Letra: .letra https://www.youtube.com/watch?v=fJ9rUzIMcZQ'), 'Comando de letra com prefixo ativo (.)');
     ok('2: Mensagem complementar com URL canônica e atalho de letra');
   } catch (e) { fail('2: Mensagem complementar', e); }
 
@@ -142,8 +143,8 @@ async function runTests() {
     await playFlow.handlePlay(mockCtx);
     youtube.search = origSearch;
 
-    assert.ok(sentMsg.includes('JOKER KJ • PLAY'), 'mensagem inicial gerada com sucesso');
-    assert.ok(sentMsg.includes('Duração ·'), 'duração presente no fluxo real');
+    assert.ok(sentMsg.includes('𝙋𝙇𝘼𝙔'), 'mensagem inicial gerada com sucesso');
+    assert.ok(/│ ⏱️ 05:55/.test(sentMsg), 'duração presente no fluxo real');
 
     const numMenu = numberFallback.getNumberMenu(mockCtx.remoteJid);
     assert.ok(numMenu && numMenu.items.length > 0, 'menu de opções numéricas registrado no fallback');

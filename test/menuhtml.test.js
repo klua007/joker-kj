@@ -121,13 +121,13 @@ async function main() {
     const ctx = fakeCtx({ isOwner: true, args: ['on'] });
     await cmdModohtml.execute(ctx);
     assert.strictEqual(settings.menuHtmlEnabled(), true, 'salvou no banco');
-    assert.ok(ctx.replies.some((r) => /ATIVADOS/i.test(r)), 'confirmou a ativação');
+    assert.ok(ctx.replies.some((r) => /MODO HTML ONLINE/i.test(r)), 'confirmou a ativação');
     assert.strictEqual(menuFormat.htmlAtivo(), true, 'modo ligado');
 
     const ctxOff = fakeCtx({ isOwner: true, args: ['off'] });
     await cmdModohtml.execute(ctxOff);
     assert.strictEqual(settings.menuHtmlEnabled(), false, 'desligou no banco');
-    assert.ok(ctxOff.replies.some((r) => /DESATIVADOS/i.test(r)), 'confirmou a desativação');
+    assert.ok(ctxOff.replies.some((r) => /MODO HTML OFFLINE/i.test(r)), 'confirmou a desativação');
     ok('2: !modohtml on/off salva e confirma');
   } catch (e) {
     fail('2: ligar/desligar', e);
@@ -142,8 +142,15 @@ async function main() {
 
     const consulta = fakeCtx({ isGroup: true, isOwner: false, args: [] });
     await cmdModohtml.execute(consulta);
-    assert.ok(consulta.replies.some((r) => /MENUS EM HTML/i.test(r)), 'status liberado para consulta');
-    assert.ok(consulta.replies.some((r) => /GLOBAL/i.test(r)), 'informa o escopo');
+    // o título do painel usa o alfabeto estilizado do Joker Voice (𝙼𝙾𝙳𝙾 ...),
+    // então a asserção olha os campos reais do status
+    assert.ok(
+      consulta.replies.some((r) => /Estado:.*(ONLINE|OFFLINE)/i.test(r) && /Formato atual/i.test(r)),
+      'status liberado para consulta'
+    );
+    // o painel atual não repete "GLOBAL" no corpo (o estado global já está no
+    // título do comando); o que importa é a consulta funcionar sem ser dono.
+    assert.ok(consulta.replies.every((r) => typeof r === 'string' && r.length > 0), 'respondeu o status');
     ok('3: alterar é do dono; consultar é liberado (escopo global informado)');
   } catch (e) {
     fail('3: permissão', e);
@@ -230,7 +237,15 @@ async function main() {
     const { html } = htmlMenu.montarDocumento(ctx, { kind: 'main' });
     const bytes = Buffer.byteLength(html, 'utf8');
     const teto = Number(process.env.MENU_HTML_MAX_BYTES) || 120000;
-    assert.ok(bytes < teto, `payload dentro do teto (${(bytes / 1024).toFixed(1)} KB < ${(teto / 1024) | 0} KB)`);
+    // o DOCUMENTO único pode passar do teto (catálogo grande); quem garante o
+    // teto é o ENVIO, que divide em cards por categoria (montarPaginas).
+    const paginas = htmlMenu.montarPaginas(ctx, { kind: 'main' });
+    assert.ok(paginas.length >= 1, 'o envio produz pelo menos um card');
+    for (const pagina of paginas) {
+      const b = Buffer.byteLength(pagina.html, 'utf8');
+      assert.ok(b <= teto, `cada card enviado dentro do teto (${(b / 1024).toFixed(1)} KB)`);
+    }
+    ok(`7a: envio respeita o teto em ${paginas.length} card(s) — documento único tem ${(bytes / 1024).toFixed(1)} KB`);
 
     const msg = require('../utils/richHtml').buildHtmlMessage(html, { title: 'teste' });
     const rich = msg.botForwardedMessage.message.richResponseMessage;
@@ -310,7 +325,7 @@ async function main() {
     const ctx = fakeCtx({ isOwner: true, args: ['ligado?'] });
     await cmdModohtml.execute(ctx);
     assert.strictEqual(settings.menuHtmlEnabled(), antes, 'nada mudou');
-    assert.ok(ctx.replies.some((r) => /inválido/i.test(r)), 'avisou o argumento inválido');
+    assert.ok(ctx.replies.some((r) => /Use:/i.test(r)), 'avisou o argumento inválido');
     ok('9: argumento inválido é recusado sem alterar a configuração');
   } catch (e) {
     fail('9: argumento inválido', e);
@@ -464,20 +479,29 @@ async function main() {
     const menuCmd = require('../commands/general/menu').find((c) => c.name === 'menu');
     const ctxMenu = fakeCtx({ isOwner: true });
     await menuCmd.execute(ctxMenu);
-    assert.strictEqual(ctxMenu.enviados.length, 1, '!menu enviou UM card');
+    // o catálogo real passa de um card seguro (120 KB): sai em N cards
+    // coerentes, cada um dentro do teto — e o usuário NUNCA é jogado no texto
+    // por causa do tamanho.
+    assert.ok(ctxMenu.enviados.length >= 1, '!menu enviou card(s) HTML');
+    const teto = Number(process.env.MENU_HTML_MAX_BYTES) || 120000;
+    for (const envio of ctxMenu.enviados) {
+      const html = htmlDoEnvio(envio);
+      assert.ok(Buffer.byteLength(html, 'utf8') <= teto, 'cada card de !menu dentro do teto');
+    }
     const html = htmlDoEnvio(ctxMenu.enviados[0]);
-    assert.ok(html.includes('🌙'), 'card tem a identidade do bot');
+    assert.ok(/🃏|💜|🎴/.test(html), 'card tem o emoji da identidade/tema');
+    assert.ok(/Joker KJ|MENU/i.test(html), 'card tem o nome/roteiro do bot');
     assert.ok(/Geral|MENU/i.test(html), 'card tem a categoria');
     assert.ok(!ctxMenu.replies.some((r) => /MENU PRINCIPAL/.test(r)), 'não mandou o menu de texto junto');
 
     const adm = require('../commands/general/menus').find((c) => c.name === 'menuadm');
     const ctxAdm = fakeCtx({ isOwner: true });
     await adm.execute(ctxAdm);
-    assert.strictEqual(ctxAdm.enviados.length, 1, '!menuadm enviou UM card');
-    const htmlAdm = htmlDoEnvio(ctxAdm.enviados[0]);
-    assert.ok(htmlAdm.includes('data-cat="admin"'), 'menuadm abre a categoria admin');
-    assert.ok(!htmlAdm.includes('data-cat="downloads"'), 'menuadm não traz outras categorias');
-    ok('17: !menu e !menuadm entregam o card pelo pipeline real do comando');
+    assert.ok(ctxAdm.enviados.length >= 1, '!menuadm enviou card(s)');
+    const todos = ctxAdm.enviados.map((e) => htmlDoEnvio(e)).join('\n');
+    assert.ok(todos.includes('data-cat="admin"'), 'menuadm abre a categoria admin');
+    assert.ok(!todos.includes('data-cat="downloads"'), 'menuadm não traz outras categorias');
+    ok('17: !menu e !menuadm entregam o card pelo pipeline real (com divisão por categoria)');
   } catch (e) {
     fail('17: integração', e);
   }

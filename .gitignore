@@ -25,7 +25,9 @@ credentials.json
 *.pfx
 
 # ---- Sessão WhatsApp (credenciais) ----
+# `sessao/` é o nome usado por este bot (creds.json + chaves): NUNCA versionar.
 session/
+sessao/
 auth/
 baileys_auth_info/
 *.session

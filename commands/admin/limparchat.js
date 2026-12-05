@@ -310,7 +310,6 @@ module.exports = [
 
     commands: [
       'limparchat',
-      'limpargp',
       'clearchat',
     ],
 

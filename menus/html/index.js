@@ -60,7 +60,7 @@ function passoDoCard() {
   return PASSO_PADRAO;
 }
 
-function montarInfo(ctx) {
+function montarInfo(ctx, kind) {
   const CONFIG = require('../../config');
   const settings = require('../../database/settings');
   let emoji = '🃏';
@@ -90,6 +90,9 @@ function montarInfo(ctx) {
     ident,
     visual,
     prefix,
+    // o alvo do documento (main/admin/membros/owner/categoria) define quais
+    // categorias o card pode mostrar — inclusive depois de dividir em páginas
+    alvoKind: kind || 'main',
     botName: CONFIG.bot.name,
     version: CONFIG.bot.version,
     botEmoji: emoji,
@@ -134,6 +137,9 @@ function groupForCategories(base, categorias, title = base.titulo) {
   const list = Array.isArray(categorias) ? categorias : [];
   return {
     ...base,
+    // kind do GRUPO é o alvo do card (main/admin/membros/owner/categoria) —
+    // é ele que o cliente usa para filtrar o que pode aparecer
+    kind: base.kind || 'main',
     titulo: title,
     categorias: list,
     inicial: list[0] ? list[0].id : '',
@@ -212,10 +218,15 @@ function splitCategoryToFit(info, kind, baseGroup, category, teto) {
  */
 function montarPaginas(ctx, opts = {}) {
   const data = require('./data');
-  const info = montarInfo(ctx);
+  const info = montarInfo(ctx, opts.kind || 'main');
   const kind = String(opts.kind || 'main');
   const baseGroup = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria);
-  if (opts.foco) baseGroup.inicial = String(opts.foco);
+  // `inicial` é o foco da aba; `alvoKind` (no info) garante que as páginas
+  // sejam do MESMO menu (admin continua admin, membros continua membros)
+  if (opts.foco) {
+    baseGroup.inicial = String(opts.foco);
+    baseGroup.kind = String(opts.foco);
+  }
 
   const teto = Number(process.env.MENU_HTML_MAX_BYTES) || MAX_BYTES_PADRAO;
   const categorias = [];
@@ -335,10 +346,13 @@ function limitarCategorias(grupo, cap) {
  */
 function montarDocumento(ctx, opts = {}) {
   const data = require('./data');
-  const info = montarInfo(ctx);
+  const info = montarInfo(ctx, opts.kind || 'main');
   const kind = String(opts.kind || 'main');
   const grupo = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria);
-  if (opts.foco) grupo.inicial = String(opts.foco);
+  if (opts.foco) {
+    grupo.inicial = String(opts.foco);
+    grupo.kind = String(opts.foco);
+  }
 
   const html =
     renderGrupo(
@@ -378,12 +392,58 @@ async function enviar(ctx, opts = {}) {
     const hardMax = Number.isFinite(hardMaxRaw) && hardMaxRaw >= 65536
       ? Math.floor(hardMaxRaw)
       : 512000;
+    // Teto conservador POR CARD: o stanza vai sem compressão e mensagem grande
+    // demais pode ser descartada pelo cliente. Documento maior que isso NÃO
+    // volta ao texto: é dividido em cards coerentes (nada de comando sumir).
+    const tetoPorCard = Number(process.env.MENU_HTML_MAX_BYTES) || MAX_BYTES_PADRAO;
+
+    if (bytes > tetoPorCard) {
+      /*
+       * O documento inteiro passou do teto seguro de UM card (ex.: catálogo
+       * com centenas de comandos). Antes isso voltava ao menu tradicional e a
+       * escolha `!modo html` do usuário era silenciosamente ignorada (o card
+       * de `!menuadm` saía com 191 KB).
+       *
+       * Agora dividimos em cards coerentes (por categoria, sem cortar nenhum
+       * comando: `montarPaginas` já faz o fatiamento e o rótulo • i/n). Cada
+       * página respeita o teto; se alguma categoria sozinha não couber, o
+       * retorno é `false` e o chamador usa o texto (fallback honesto).
+       */
+      const paginas = montarPaginas(ctx, opts).filter(Boolean);
+      if (!paginas.length) {
+        logger.warn(
+          { bytes, tetoPorCard, hardMax, kind: opts.kind, comandos: grupo.total || 0 },
+          'menu HTML excedeu o limite e não pôde ser dividido — usando o tradicional'
+        );
+        return false;
+      }
+
+      const richHtml = require('../../utils/richHtml');
+      const semEmoji = !!(info && info.visual && info.visual.emojis === false);
+      let enviados = 0;
+
+      for (const page of paginas) {
+        const pageBytes = Buffer.byteLength(page.html, 'utf8');
+        if (pageBytes > hardMax) {
+          logger.warn({ pageBytes, hardMax, kind: opts.kind }, 'card HTML ainda acima do limite duro — tradicional');
+          return enviados > 0;
+        }
+        await richHtml.sendHtml(ctx.socket, ctx.remoteJid, page.html, {
+          title: semEmoji ? page.grupo.titulo : `🃏 ${page.grupo.titulo}`,
+          trustedSources: ['nixel.dev'],
+        });
+        enviados += 1;
+      }
+
+      logger.info(
+        { bytes, paginas: enviados, comandos: grupo.total || 0, kind: opts.kind || 'main' },
+        'menu HTML enviado em cards por categoria (catálogo maior que um card)'
+      );
+      return enviados > 0;
+    }
 
     if (bytes > hardMax) {
-      logger.warn(
-        { bytes, hardMax, kind: opts.kind, comandos: grupo.total || 0 },
-        'menu HTML excedeu o limite de card único — usando o tradicional'
-      );
+      logger.warn({ bytes, hardMax, kind: opts.kind }, 'menu HTML acima do limite duro — usando o tradicional');
       return false;
     }
 

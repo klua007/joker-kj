@@ -26,6 +26,7 @@ const menuTextSender = require('./menuTextSender');
 const { maybeReadMore } = require('./readmore');
 const MENUS = require('../menus');
 const menuImage = require('./menuImage');
+const userInterface = require('./userInterface');
 
 let registered = false;
 
@@ -60,13 +61,23 @@ async function sendTextMainMenu(ctx) {
       registry.count()
     );
 
-  await menuTextSender.send(
-    ctx,
-    text,
-    {
-      key: 'main',
-    }
-  );
+  /*
+   * TEXTO não é "só texto": a imagem do menu sai com a legenda (UMA
+   * mensagem). Se a legenda for recusada, o texto continua saindo — e o
+   * motivo fica no log. `menuTextSender` aplica skin/readmore.
+   */
+  const finalText = menuTextSender.compose(ctx, text, { key: 'main' });
+
+  if (typeof ctx.sendImage === 'function') {
+    const res = await userInterface.sendTextWithMenuImage(ctx, finalText, {
+      imageKey: 'main',
+    });
+    if (res.image) return true;
+    return finalText;
+  }
+
+  await ctx.reply(finalText);
+  return true;
 }
 
 async function sendCategoryAsText(
@@ -102,13 +113,15 @@ async function sendCategoryAsText(
       cmds
     );
 
-  await menuTextSender.send(
-    ctx,
-    text,
-    {
-      key: 'main',
-    }
-  );
+  const finalText = menuTextSender.compose(ctx, text, { key: 'main' });
+
+  if (typeof ctx.sendImage === 'function') {
+    await userInterface.sendTextWithMenuImage(ctx, finalText, { imageKey: 'main' });
+    return true;
+  }
+
+  await ctx.reply(finalText);
+  return true;
 }
 
 /* ----------------------------- dispatch ------------------------------ */
@@ -122,26 +135,25 @@ async function sendInteractiveMainMenu(ctx) {
 }
 
 /**
- * Ponto único de entrada do menu principal.
- * uiMode 'text' força o texto; 'buttons'/'auto' seguem o suporte
- * (buttonsEnabled). Nunca envia menu duplicado.
+ * O menu deste chat suporta lista/botões AGORA?
+ * Leva em conta a escolha do CHAT (navegação) e os bloqueios de segurança.
  */
-function useInteractiveMenu(ctx) {
+function useInteractiveMenu(ctx, modeOverride) {
   const chatMode =
     ctx && ctx.remoteJid
       ? settings.navigationMode(ctx.remoteJid)
       : null;
 
+  if (modeOverride === 'text') return false;
   if (chatMode === 'text') return false;
-  if (chatMode === 'html') return false;
+  if (chatMode === 'html' && modeOverride !== 'buttons' && modeOverride !== 'buttons2') return false;
 
   if (require('./safety').blocksInteractive()) {
     return false;
   }
 
-  if (chatMode === 'buttons') {
-    return true;
-  }
+  if (modeOverride === 'buttons' || modeOverride === 'buttons2') return true;
+  if (chatMode === 'buttons') return true;
 
   // nenhum override neste chat → comportamento global antigo
   if (
@@ -154,28 +166,59 @@ function useInteractiveMenu(ctx) {
   return settings.buttonsEnabled();
 }
 
-async function sendMainMenu(ctx) {
-  const menuFormat = require('./menuFormat');
+/**
+ * Preferência efetiva do menu deste chat.
+ *
+ * ORDEM (a preferência do USUÁRIO ganha):
+ *   1. `--texto` / forceTextMenu  → TEXTO
+ *   2. escolha `!navegacao` deste chat (comportamento herdado)
+ *   3. preferência INDIVIDUAL do usuário (texto/botão/botão novo/html)
+ *   4. padrão global antigo (HTML ligado? botões ligados? texto)
+ *
+ * A preferência do usuário nunca é alterada por outro usuário e vale em todos
+ * os chats — é exatamente o que o pedido exige.
+ */
+function menuModeFor(ctx, kind = 'main') {
+  if (ctx && ctx.forceTextMenu) return { mode: 'text', source: 'force', reason: '--texto' };
 
   const chatMode =
-    settings.navigationMode(
-      ctx.remoteJid
-    );
+    ctx && ctx.remoteJid
+      ? settings.navigationMode(ctx.remoteJid)
+      : null;
 
-  // --texto sempre vence qualquer preferência
-  if (ctx && ctx.forceTextMenu) {
-    await sendTextMainMenu(ctx);
-    return false;
+  const who = userInterface.getUserInterface(ctx, ctx);
+  if (who.saved) {
+    if (who.mode === 'html' && kind !== 'main' && kind !== 'admin' && kind !== 'membros' && kind !== 'categoria' && kind !== 'owner') {
+      return { mode: 'text', source: 'user', reason: 'HTML só para menus' };
+    }
+    return { mode: who.mode, source: 'user', reason: who.reason || 'preferência do usuário' };
   }
 
-  // escolha explícita: TEXTO
-  if (chatMode === 'text') {
-    await sendTextMainMenu(ctx);
-    return false;
-  }
+  if (chatMode === 'text') return { mode: 'text', source: 'chat', reason: 'navegação deste chat' };
+  if (chatMode === 'html') return { mode: 'html', source: 'chat', reason: 'navegação deste chat' };
+  if (chatMode === 'buttons') return { mode: 'buttons', source: 'chat', reason: 'navegação deste chat' };
 
-  // escolha explícita: HTML
-  if (chatMode === 'html') {
+  const menuFormat = require('./menuFormat');
+  if (menuFormat.htmlAtivo() && menuFormat.htmlPermitido()) {
+    return { mode: 'html', source: 'global', reason: 'modo HTML global' };
+  }
+  if (settings.buttonsEnabled() && !require('./safety').blocksInteractive()) {
+    return { mode: 'buttons', source: 'global', reason: 'botões globais' };
+  }
+  return { mode: 'text', source: 'default', reason: 'padrão' };
+}
+
+/**
+ * Ponto único de entrada do menu principal.
+ * A preferência do usuário (`!modo`) decide; sem preferência salva, mantém a
+ * lógica de sempre (navegação do chat → HTML → botões → texto).
+ * Nunca envia menu duplicado.
+ */
+async function sendMainMenu(ctx) {
+  const menuFormat = require('./menuFormat');
+  const choice = menuModeFor(ctx, 'main');
+
+  if (choice.mode === 'html') {
     const htmlOk =
       await menuFormat.abrir(
         ctx,
@@ -185,13 +228,31 @@ async function sendMainMenu(ctx) {
     if (htmlOk) return true;
 
     // HTML bloqueado/falhou → fallback seguro, nunca menu quebrado
+    logger.info({ reason: 'HTML não entregue' }, '[UI] menu cai para TEXTO');
     await sendTextMainMenu(ctx);
     return false;
   }
 
-  // escolha explícita: BOTÃO/LISTA
-  if (chatMode === 'buttons') {
-    if (useInteractiveMenu(ctx)) {
+  if (choice.mode === 'buttons2') {
+    const ok = await sendNewButtonsMainMenu(ctx);
+    if (ok) return true;
+    logger.info({ reason: 'BOTÃO NOVO não entregue' }, '[UI] menu cai para TEXTO');
+    await sendTextMainMenu(ctx);
+    return false;
+  }
+
+  if (choice.mode === 'quick') {
+    // BOTÃO NOVO didático: menu completo em texto + até 3 botões de atalho
+    await sendTextMainMenu(ctx);
+    const ok = await sendNewButtonsMainMenu(ctx, { quickOnly: true });
+    if (!ok) {
+      logger.info({ reason: 'BOTÃO NOVO não entregue' }, '[UI] mantendo o menu TEXTO');
+    }
+    return false;
+  }
+
+  if (choice.mode === 'buttons') {
+    if (useInteractiveMenu(ctx, 'buttons')) {
       return sendInteractiveMainMenu(ctx);
     }
 
@@ -199,23 +260,64 @@ async function sendMainMenu(ctx) {
     return false;
   }
 
-  // Sem configuração local:
-  // mantém exatamente a lógica global antiga.
-  if (
-    await menuFormat.abrir(
-      ctx,
-      { kind: 'main' }
-    )
-  ) {
-    return true;
-  }
-
-  if (useInteractiveMenu(ctx)) {
-    return sendInteractiveMainMenu(ctx);
-  }
-
   await sendTextMainMenu(ctx);
   return false;
 }
 
-module.exports = { sendMainMenu, sendInteractiveMainMenu, sendTextMainMenu, sendCategoryAsText, sendButtons: nav.sendButtons, useInteractiveMenu };
+/**
+ * BOTÃO NOVO — menu principal com botões interativos nativos.
+ * Mantém a identidade visual atual (texto do menu) e usa a imagem do menu no
+ * cabeçalho quando o formato aceita.
+ */
+async function sendNewButtonsMainMenu(ctx, opts = {}) {
+  ensureRegistered();
+
+  const text = menuStyle.renderFullList(ctx, registry.byCategory(), registry.count());
+  const finalText = menuTextSender.compose(ctx, text, { key: 'main' });
+
+  // `quickOnly` = o menu já saiu em texto (com imagem); aqui só os atalhos.
+  const ok = await userInterface.sendNativeButtons(ctx, {
+    text: opts.quickOnly
+      ? `✨ *Atalhos* — ${CONFIG.bot.name}\n▸ Menu completo abaixo. Troque com ${ctx.prefix}modo.`
+      : finalText,
+    title: `🃏 ${CONFIG.bot.name}`,
+    footer: `🃏 ${CONFIG.bot.name} • ${settings.effectivePrefix(ctx.remoteJid)}modo para trocar`,
+    buttons: userInterface.navigationButtons(),
+    imageKey: 'main',
+  });
+
+  if (!ok) return false;
+
+  // os botões "lua:ui:*" têm handler registrado aqui (nada de clique órfão)
+  registerUiButtons();
+  return true;
+}
+
+let uiButtonsRegistered = false;
+/** Handlers dos botões nativos do BOTÃO NOVO (mesma lógica dos comandos). */
+function registerUiButtons() {
+  if (uiButtonsRegistered) return;
+  uiButtonsRegistered = true;
+  ensureRegistered();
+  buttonHandler.register('lua:ui:menucompleto', (c) => commandHandler.runByName(c, 'menucompleto'));
+  buttonHandler.register('lua:ui:jogos', (c) => {
+    const menu = (require('../menus').find((m) => m.id === 'games') || {}).run;
+    return menu ? menu(c) : commandHandler.runByName(c, 'menucompleto');
+  });
+  buttonHandler.register('lua:ui:downloads', (c) => {
+    const menu = (require('../menus').find((m) => m.id === 'downloads') || {}).run;
+    return menu ? menu(c) : commandHandler.runByName(c, 'menucompleto');
+  });
+}
+
+module.exports = {
+  sendMainMenu,
+  sendInteractiveMainMenu,
+  sendTextMainMenu,
+  sendNewButtonsMainMenu,
+  sendCategoryAsText,
+  sendButtons: nav.sendButtons,
+  useInteractiveMenu,
+  menuModeFor,
+  registerUiButtons,
+};

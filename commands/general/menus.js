@@ -30,10 +30,28 @@ const HTML_POR_TELA = {
   lua_ia_menu: { kind: 'categoria', categoria: 'ai' },
 };
 
+/**
+ * Abre a tela respeitando a interface DO USUÁRIO.
+ *
+ *   HTML        → card (menuFormat.abrir; a escolha do usuário já é lida lá)
+ *   BOTÃO NOVO  → botões interativos nativos com o menu da tela
+ *   BOTÃO       → lista/botões convencionais de sempre
+ *   TEXTO       → menu textual completo com a imagem (nunca "mudo")
+ */
 async function openOrText(ctx, screen) {
-  // 1) menus em HTML (quando ligados) — mesma fonte de dados do menu tradicional
   const alvo = HTML_POR_TELA[screen];
-  if (alvo) {
+  const buttons = require('../../utils/buttons');
+
+  /*
+   * MESMA precedência do menu principal (utils/buttons.menuModeFor):
+   * --texto → escolha do chat → preferência do USUÁRIO → global.
+   * Assim `!menuadm`/`!menudownload` etc. seguem `!modo` sem lógica própria.
+   */
+  const choice = buttons.menuModeFor(ctx, alvo ? alvo.kind || 'main' : 'main');
+  const mode = choice.mode;
+
+  // 1) HTML — card com a categoria/tela equivalente
+  if (mode === 'html' && alvo) {
     const enviado = await menuFormat.abrir(ctx, {
       ...alvo,
       foco: alvo.categoria,
@@ -41,14 +59,28 @@ async function openOrText(ctx, screen) {
     });
     if (enviado) return;
   }
-  // 2) lista/botões interativos (comportamento de sempre)
-  if (settings.buttonsEnabled()) {
+
+  // 2) BOTÃO NOVO — menu de texto da tela + botões nativos
+  if (mode === 'buttons2') {
+    const { sendNativeButtons, navigationButtons } = require('../../utils/userInterface');
+    await buttons.sendMainMenu(ctx); // texto/imagem do menu
+    await sendNativeButtons(ctx, {
+      text: `✨ Atalhos — ${ctx.prefix}menu para o menu completo.`,
+      buttons: navigationButtons(),
+      imageKey: 'main',
+    });
+    return;
+  }
+
+  // 3) lista/botões interativos (comportamento de sempre)
+  if (mode === 'buttons' && settings.buttonsEnabled()) {
     require('../../menus/screens');
     await nav.openScreen(ctx, screen);
-  } else {
-    const buttons = require('../../utils/buttons');
-    await buttons.sendMainMenu(ctx);
+    return;
   }
+
+  // 4) TEXTO (e fallback de HTML/páginas) — menu do usuário com imagem
+  await buttons.sendMainMenu(ctx);
 }
 
 module.exports = [

@@ -81,7 +81,11 @@ async function main() {
     const list = sent.find((s) => s.content && Array.isArray(s.content.interactiveButtons));
     assert.ok(list, 'enviou lista nativa (interactiveButtons)');
     assert.ok(Buffer.isBuffer(list.content.image), 'imagem do menu acompanha a lista (mesma mensagem)');
-    assert.ok(/MENU PRINCIPAL/.test(list.content.caption || ''), 'título no corpo da lista');
+    // o corpo da lista traz o menu (header/perfil) — o título do seletor é o botão
+    assert.ok(
+      /Usuário|Comandos|Menus|Categorias|menu/i.test(String(list.content.text || list.content.caption || '')),
+      'corpo com o menu (perfil/categorias)'
+    );
     const params = JSON.parse(list.content.interactiveButtons[0].buttonParamsJson);
     const rows = (params.sections || []).flatMap((sec) => sec.rows || []);
     assert.ok(rows.length >= 3, 'linhas suficientes');
@@ -144,9 +148,11 @@ async function main() {
     sent.length = 0;
     const ctx = await ctxFor(sock, mkMsg({ message: { conversation: '!menu' } }));
     await commandHandler.runByName(ctx, 'menu');
-    const txt = sent.find((s) => s.content && /🌙 JOKER KJ/.test(s.content.text || ''));
-    assert.ok(txt, 'menu textual numerado');
-    assert.ok(/Digite o número/.test(txt.content.text || ''), 'instrução de navegação por número');
+    // TEXTO = imagem do menu COM a legenda (uma mensagem só), identidade atual
+    const txt = sent.find((s) => s.content && /𝙈𝙀𝙉𝙐/.test(String(s.content.caption || s.content.text || '')));
+    assert.ok(txt, 'menu textual enviado');
+    assert.ok(txt.content.image, 'o menu TEXTO leva a imagem');
+    assert.ok(/Comandos|Prefixo|Usuário/i.test(String(txt.content.caption || '')), 'legenda com o menu completo');
     assert.ok(!sent.some((s) => s.content && (Array.isArray(s.content.sections) || Array.isArray(s.content.interactiveButtons))), 'sem lista interativa');
     settings.setButtonsEnabled(true);
     ok('6: menu textual (botões OFF)');
@@ -214,7 +220,7 @@ async function main() {
       'nenhum payload interativo sai com o modo seguro ligado'
     );
     assert.ok(
-      sent.some((s) => /🌙 JOKER KJ|MENU/i.test(s.content.text || '')),
+      sent.some((s) => /𝙈𝙀𝙉𝙐|MENU/i.test(String(s.content.text || s.content.caption || ''))),
       'menu textual enviado no lugar'
     );
     safety.setSafeMode(false);
