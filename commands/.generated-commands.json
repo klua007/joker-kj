@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "commands": {
+    "d6": {
+      "name": "d6",
+      "category": "fun",
+      "file": "commands/fun/d6.js",
+      "createdAt": "2026-09-30T12:28:44.589Z",
+      "updatedAt": "2026-09-30T12:28:56.101Z",
+      "version": 2,
+      "deleted": false,
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "promptHash": "74d3ce21259fa63e"
+    },
+    "limpargp": {
+      "name": "limpargp",
+      "category": "admin",
+      "file": "commands/admin/limpargp.js",
+      "createdAt": "2026-10-01T00:20:04.817Z",
+      "updatedAt": "2026-10-01T00:20:04.817Z",
+      "version": 1,
+      "deleted": false,
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "promptHash": "262caa40c3d31a2a"
+    }
+  }
+}
