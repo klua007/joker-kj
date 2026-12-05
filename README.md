@@ -596,8 +596,11 @@ Se o formato escolhido não estiver disponível no aparelho/canal, a pessoa
 recebe TEXTO e a mensagem do `!modo` informa o motivo — o bot nunca fica mudo.
 
 **Prefixo:** todo comando exige o prefixo definido pelo dono (`!prefixo <char>`
-ou `BOT_PREFIX`). Nenhum comando funciona sem prefixo, e todas as mensagens de
-ajuda/menus mostram o prefixo real (com `$`, aparece `$menu`).
+ou `BOT_PREFIX`), e todas as mensagens de ajuda/menus mostram o prefixo real
+(com `$`, aparece `$menu`). Duas exceções propositais, para quem ainda não sabe
+o prefixo: `menu` (abre o menu) e `prefixo` (ensina o prefixo e o `$menu`) —
+funcionam sozinhos, com anti-flood por pessoa. Usar o prefixo errado
+(`!menu` com prefixo `$`) também gera um aviso com o prefixo certo.
 
 Detalhes técnicos, tabela de modos e arquivos envolvidos:
 [INTERFACE-POR-USUARIO.md](INTERFACE-POR-USUARIO.md).

@@ -27,10 +27,21 @@ function prefixoEfetivo(ctx) {
 }
 
 /** Texto da resposta de prefixo (com o atalho do menu no mesmo prefixo). */
+/**
+ * Texto da resposta de prefixo.
+ *
+ * Quem pergunta isso quase sempre é alguém que acabou de instalar/conhecer o
+ * bot e não sabe por onde começar. Então a resposta ensina, em 3 linhas:
+ * o prefixo, o atalho do menu e onde ver os comandos.
+ */
 function textoPrefixo(ctx) {
   const p = prefixoEfetivo(ctx);
   const onde = ctx && ctx.isGroup ? 'neste grupo' : 'nesta conversa';
-  return `💻 Meu prefixo ${onde} é: ${p}\n🧭 Para abrir o menu, envie: ${p}menu`;
+  return [
+    `💻 Meu prefixo ${onde} é: *${p}*`,
+    `🧭 Abrir o menu: *${p}menu* (ou só *menu*, sem prefixo)`,
+    `📚 Ajuda de um comando: *${p}help <comando>*`,
+  ].join('\n');
 }
 
 // Palavras aceitas num pedido CLARO de prefixo (tudo mais desqualifica).

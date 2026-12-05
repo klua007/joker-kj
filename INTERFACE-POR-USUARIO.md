@@ -61,8 +61,18 @@ Atalhos, todos **por pessoa**:
 
 - O prefixo é **global** e definido pelo dono com `!prefixo <caractere>`
   (ex.: `!prefixo $`), ou por `BOT_PREFIX` no `.env`.
-- **Nenhum comando funciona sem prefixo.** Palavras soltas como `menu` ou
-  `prefixo` não executam nada.
+- **Nenhum comando comum funciona sem prefixo** (`ping`, `help`, `modo`… só
+  com o prefixo do dono).
+- **Exceção proposital — ajuda sem prefixo.** Quem digita `menu` ou `prefixo`
+  sozinho está tentando descobrir o prefixo e como o menu funciona: o bot
+  responde com o prefixo real e abre o menu no formato da pessoa.
+  - `prefixo` (ou “qual o prefixo?” citando o bot) → ensina prefixo + `$menu`;
+  - `menu` / `menuprincipal` → abre o **seu** menu;
+  - `menu <termo>` sem prefixo **não** dispara (é conversa, não comando);
+  - anti-flood: a mesma ajuda no máximo 1x a cada 8s **por pessoa**
+    (não bloqueia os outros participantes do grupo).
+- **Prefixo errado é avisado.** `!menu` quando o prefixo é `$` recebe
+  “o prefixo aqui é `$`” (1x a cada 30s por pessoa).
 - **Todas** as mensagens que mostram comando usam o prefixo real: ajuda
   (`!help`), menus (texto, botões e HTML), respostas de erro, autobot e
   confirmações. Se o prefixo é `$`, aparece `$menu` — nunca `!menu`.
@@ -71,6 +81,16 @@ Atalhos, todos **por pessoa**:
 - Um pedido de prefixo escrito em linguagem natural (“qual o prefixo?”) só é
   respondido quando a mensagem **cita o bot**; perguntas soltas no grupo não
   são atendidas.
+
+### Resumo da regra
+
+| Mensagem | O que acontece |
+| --- | --- |
+| `menu` | abre o menu (ajuda sem prefixo) |
+| `prefixo` | mostra o prefixo real e ensina `$menu` |
+| `!menu` com prefixo `$` | avisa que o prefixo é `$` |
+| `ping`, `help`, `modo`… | **só** com o prefixo do dono |
+| `menu sticker` | só com o prefixo (`$menu sticker`) |
 
 ### O que NÃO é alterado pelo prefixo
 

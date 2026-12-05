@@ -116,13 +116,74 @@ try {
       return enviados.length;
     };
 
-    assert.strictEqual(await rodar('menu'), 0, '"menu" sem prefixo NÃO pode responder');
-    assert.strictEqual(await rodar('prefixo'), 0, '"prefixo" sem prefixo NÃO pode responder');
-    assert.strictEqual(await rodar('menuprincipal'), 0, '"menuprincipal" sem prefixo NÃO pode responder');
+    /*
+     * REGRA DO DONO (corrigida): quem digita "menu" ou "prefixo" SEM prefixo
+     * está justamente tentando descobrir o prefixo e como o menu funciona —
+     * isso é legítimo e é respondido. O que NÃO pode acontecer é um COMANDO
+     * comum rodar sem prefixo.
+     */
+    const A = '5511911111111@s.whatsapp.net';
+    const rodarDe = async (texto, quem) => {
+      enviados.length = 0;
+      await commandHandler.handleMessage(sock, {
+        key: { remoteJid: quem, fromMe: false, id: 'M' + Math.random() },
+        message: { conversation: texto },
+        pushName: 'Pessoa',
+      });
+      return enviados.filter((c) => !c.react);
+    };
 
-    assert.ok((await rodar('$menu')) > 0, '$menu responde');
-    assert.ok((await rodar('$prefixo')) > 0, '$prefixo responde');
-    ok('3: todo comando exige o prefixo do dono');
+    // "prefixo" sozinho ensina o prefixo (antes mesmo de qualquer config)
+    const ajudaPrefixo = await rodarDe('prefixo', A);
+    assert.strictEqual(ajudaPrefixo.length, 1, '"prefixo" sem prefixo é respondido');
+    const textoAjuda = String(ajudaPrefixo[0].text || ajudaPrefixo[0].caption || '');
+    assert.ok(textoAjuda.includes('$'), 'a ajuda mostra o prefixo real ($)');
+    assert.ok(/\$menu/.test(textoAjuda), 'a ajuda ensina \"$menu\"');
+
+    // "menu" sozinho abre o menu (imagem + legenda), no modo da pessoa
+    const ajudaMenu = await rodarDe('menu', A);
+    assert.ok(ajudaMenu.length >= 1, '"menu" sem prefixo abre o menu');
+    assert.ok(
+      ajudaMenu.some((c) => c.image || /JOKER|MENU/i.test(String(c.caption || c.text || ''))),
+      'o menu sem prefixo é o menu de verdade'
+    );
+
+    // "menuprincipal" também (com o MESMO time de pessoa, respeitando o
+    // anti-flood de 8s — por isso a pessoa é outra)
+    assert.ok(
+      (await rodarDe('menuprincipal', '5511955555555@s.whatsapp.net')).length >= 1,
+      '"menuprincipal" abre o menu'
+    );
+    assert.strictEqual((await rodarDe('menu sticker', A)).length, 0, '"menu <termo>" sem prefixo não dispara');
+
+    // comandos COMUNS continuam exigindo prefixo
+    for (const semPrefixo of ['ping', 'help', 'modo', 'botinfo', 'total']) {
+      assert.strictEqual((await rodarDe(semPrefixo, A)).length, 0, `"${semPrefixo}" sem prefixo NÃO roda`);
+    }
+
+    // anti-flood: a mesma ajuda não repete em 8s para a mesma pessoa...
+    await rodarDe('prefixo', A);
+    assert.strictEqual((await rodarDe('prefixo', A)).length, 0, 'ajuda repetida em 8s é silenciosa');
+    // ...mas NÃO bloqueia outra pessoa
+    assert.ok(
+      (await rodarDe('prefixo', '5511933333333@s.whatsapp.net')).length >= 1,
+      'outra pessoa não é bloqueada pelo anti-flood'
+    );
+
+    // prefixo errado: avisa qual é o certo (uma vez a cada 30s)
+    const errado = await rodarDe('!menu', '5511944444444@s.whatsapp.net');
+    assert.strictEqual(errado.length, 1, 'prefixo errado gera UM aviso');
+    const aviso = String(errado[0].text || errado[0].caption || '');
+    assert.ok(aviso.includes('$'), 'o aviso mostra o prefixo certo');
+    assert.strictEqual(
+      (await rodarDe('!menu', '5511944444444@s.whatsapp.net')).length,
+      0,
+      'o aviso não repete em 30s'
+    );
+
+    assert.ok((await rodarDe('$menu', A)).length > 0, '$menu responde');
+    assert.ok((await rodarDe('$prefixo', A)).length > 0, '$prefixo responde');
+    ok('3: ajuda sem prefixo (menu/prefixo) + comandos comuns exigem prefixo');
 
     // 4) o próprio $prefixo informa o prefixo real
     enviados.length = 0;

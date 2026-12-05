@@ -19,6 +19,16 @@ const users = require('../database/users');
 const groups = require('../database/groups');
 const permissions = require('../utils/permissions');
 const cooldown = require('../utils/cooldown');
+
+/**
+ * Janela da ajuda SEM prefixo ("menu" / "prefixo" sozinhos).
+ * Mesma pessoa + mesma ajuda em menos de 8s não recebe outra resposta.
+ */
+const AJUDA_SEM_PREFIXO_MS = 8000;
+const ajudaSemPrefixo = new Map();
+
+/** "prefixo errado" avisado: no máximo 1 vez a cada 30s por pessoa. */
+const prefixoErrado = new Map();
 const errorHandler = require('./errorHandler');
 const buttonHandler = require('./buttonHandler');
 const miniApps = require('../apps/core/runtime');
@@ -878,6 +888,43 @@ async function handleMessage(sock, msg, type, transportMeta = {}) {
     const prefix = ctx.prefix;
     const parsed = splitCommand(ctx.text, prefix);
 
+    /*
+     * PREFIXO ERRADO — "!menu" quando o prefixo é "$".
+     *
+     * A pessoa achou que conhecia o prefixo. Ajudar é melhor que ignorar: se a
+     * mensagem começa com OUTRO caractere de prefixo aceito e o resto é um
+     * COMANDO QUE EXISTE, respondemos qual é o prefixo certo (uma vez a cada
+     * 30s por pessoa, e nunca no privado silencioso).
+     */
+    if (!parsed) {
+      const errado = String(ctx.text || '').trim();
+      const m = errado.match(/^([^\sA-Za-z0-9])\s?([A-Za-zÀ-ÿ0-9_]{2,})/);
+      const aceitos = require('../utils/prefixText').ACEITOS;
+      if (
+        m &&
+        m[1] !== prefix &&
+        aceitos.includes(m[1]) &&
+        registry.resolveTrigger(m[2].toLowerCase())
+      ) {
+        const chave = `prefixo-errado|${ctx.sender}`;
+        const agora = Date.now();
+        const anterior = prefixoErrado.get(chave) || 0;
+        if (agora - anterior > 30000) {
+          prefixoErrado.set(chave, agora);
+          if (prefixoErrado.size > 5000) {
+            for (const [k, t] of prefixoErrado) if (agora - t > 30000) prefixoErrado.delete(k);
+          }
+          if (!(!ctx.isGroup && !ctx.isOwner && CONFIG.security?.silentPv)) {
+            await ctx.reply(
+              `💻 O prefixo aqui é *${prefix}* — não *${m[1]}*.\n` +
+                `🧭 Tente: *${prefix}${m[2].toLowerCase()}*`
+            );
+            return;
+          }
+        }
+      }
+    }
+
     if (ctx.isGroup) {
       // UMA vez por mensagem (antes era registrada aqui E dentro do
       // applyFilters — o purge apagava o mesmo item duas vezes)
@@ -1053,20 +1100,59 @@ async function handleMessage(sock, msg, type, transportMeta = {}) {
     const pvSilencioso = !ctx.isGroup && !ctx.isOwner && CONFIG.security?.silentPv;
 
     /*
-     * REGRA DO DONO: TODO comando exige o prefixo configurado.
+     * AJUDA SEM PREFIXO — de propósito (regra do dono).
      *
-     * Antes, "menu", "menuprincipal", "prefixo" e "prefix" funcionavam SOZINHOS
-     * (sem prefixo) — um atalho que ignorava a escolha do dono. Agora:
-     *   - `menuprefix` continua atendida pelo comando `menu` (via prefixo);
-     *   - um pedido de prefixo ("qual o prefixo?") só é respondido quando a
-     *     mensagem CITA o bot (respondeBot) — pergunta aberta num grupo não é
-     *     atendida, mantendo o silêncio que o projeto já tinha.
-     * Nada aqui executa comando sem prefixo.
+     * Quem digita "menu" ou "prefixo" SEM o prefixo não está executando um
+     * comando: está tentando descobrir QUAL é o prefixo e como o menu
+     * funciona. É exatamente o caso de quem instalou o bot agora, então
+     * respondemos com uma ajuda curta (prefixo + atalho do menu).
+     *
+     * - "prefixo" / "prefix" e pedidos em linguagem natural ("qual o
+     *   prefixo?") são respondidos aqui e em qualquer chat.
+     * - "menu" puro / "menuprincipal" abre o SEU menu (com a interface que a
+     *   pessoa escolheu no !modo) e nunca dispara se houver sobra de texto.
+     * - uso o mesmo limitador anti-spam dos menus: repetir a mesma ajuda em
+     *   menos de 8s não gera nova mensagem (evita flood em grupo).
+     * - privado silencioso (CONFIG.security.silentPv) continua respeitado.
+     *
+     * Nenhum OUTRO comando roda sem prefixo: a lista é fechada de propósito.
      */
-    if (respondeBot && prefixReply.ehPedidoDePrefixo(ctx.text)) {
+    /*
+     * Anti-flood da ajuda SEM PREFIXO — por PESSOA, nunca global.
+     * (o cooldown normal tem chave global por comando: lá isso protegeria o
+     * bot; aqui bloquearia os outros participantes do grupo, o que seria errado)
+     */
+    const ajudaPermitida = (nome) => {
+      const chave = `${ctx.sender}|${nome}`;
+      const agora = Date.now();
+      const anterior = ajudaSemPrefixo.get(chave) || 0;
+      if (agora - anterior < AJUDA_SEM_PREFIXO_MS) return false;
+      ajudaSemPrefixo.set(chave, agora);
+      if (ajudaSemPrefixo.size > 5000) {
+        for (const [k, t] of ajudaSemPrefixo) {
+          if (agora - t > AJUDA_SEM_PREFIXO_MS) ajudaSemPrefixo.delete(k);
+        }
+      }
+      return true;
+    };
+
+    const pedidoDePrefixo =
+      bare === 'prefixo' ||
+      bare === 'prefix' ||
+      (respondeBot && prefixReply.ehPedidoDePrefixo(ctx.text));
+    if (pedidoDePrefixo) {
       if (pvSilencioso) return;
+      if (!ajudaPermitida('prefixo')) return;
       contextReact.reagirTopico(ctx, 'tecnico');
       await ctx.reply(prefixReply.textoPrefixo(ctx));
+      return;
+    }
+
+    if (bare === 'menu' || bare === 'menuprincipal') {
+      if (pvSilencioso) return;
+      if (!ajudaPermitida('menu')) return;
+      contextReact.reagirTopico(ctx, 'menu');
+      await require('../utils/buttons').sendMainMenu(ctx);
       return;
     }
     if ((bare === '0' || bare === 'voltar') && numberFallback.getNumberMenu(ctx.remoteJid)) {
