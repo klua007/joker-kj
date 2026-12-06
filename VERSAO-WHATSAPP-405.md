@@ -151,24 +151,64 @@ git status        # não pode aparecer "modified"/"deleted" nos arquivos do bot
 git reset --hard origin/arena/7b5c4761-joker-kj
 ```
 
+### Não consigo mexer no git deste clone (caso mais comum)
+
+Muitos clones do Joker vêm de **outro repositório** (outro bot) e o
+`origin` aponta para ele. Trocar a URL não basta: sem refspec, o `git fetch`
+grava só em `FETCH_HEAD` e `origin/<branch>` continua inexistente — daí o
+`'origin/...' is not a commit`.
+
+Se o seu caso é esse, **não brigue com o clone antigo** — faça um clone novo
+ao lado e leve só os seus dados:
+
+```bash
+cd ~
+git clone --depth 1 -b arena/7b5c4761-joker-kj \
+  https://github.com/klua007/joker-kj.git joker-kj-novo
+cp -a joker-kj/.env joker-kj/session joker-kj/data joker-kj/logs joker-kj/backup joker-kj-novo/ 2>/dev/null
+cd joker-kj-novo
+npm install --ignore-scripts && ./install.sh
+node scripts/versao.js
+```
+
+Funciona mesmo que `~/joker-kj` pertença a outro projeto: o clone novo é
+independente, e você só copiou `.env`, `session/`, `data/`, `logs/` e
+`backup/`. Quando estiver tudo certo, pode apagar/renomear a pasta antiga.
+
+> Se preferir recuperar o clone existente (sem baixar de novo), o caminho é
+> configurar o refspec e usar uma branch órfã — detalhado abaixo.
+
 ### Se o `git fetch` disser "couldn't find remote ref"
 
-Isso acontece quando o clone está inutilizável (URL/credencial antiga no
-`remote`, repositório renomeado, cópia de outra pasta). A branch **existe**
-(`da7160c0`) e o repositório é público — o problema é local. Diagnóstico:
+Isso acontece quando o `remote` aponta para **outro repositório** (outro bot,
+outra conta, às vezes privado). A branch **existe** em `klua007/joker-kj` e o
+repositório é público — o problema é o apontamento local. Diagnóstico:
 
 ```bash
 git remote -v                     # deve ser https://github.com/klua007/joker-kj.git
 git ls-remote origin arena/7b5c4761-joker-kj   # se vazio, o remote está errado
 ```
 
-Corrija o remote e tente de novo:
+Corrija o remote **e o refspec** e tente de novo:
 
 ```bash
 git remote set-url origin https://github.com/klua007/joker-kj.git
-git fetch origin arena/7b5c4761-joker-kj
+git config --replace-all remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git fetch origin arena/7b5c4761-joker-kj   # agora cria origin/arena/...
 git checkout -B main origin/arena/7b5c4761-joker-kj
 ```
+
+> ⚠️ **Atenção:** se este clone veio de outro bot (histórico diferente), esse
+> checkout pode falhar com *"refusing to merge unrelated histories"* — e, mesmo
+> forçado, os arquivos daquele outro bot continuariam misturados. Nesse caso use
+> o **clone novo** da seção anterior. Para forçar mesmo assim, com uma branch
+> órfã (o `.env`/`session/`/`data/`, por serem ignorados, ficam intactos):
+>
+> ```bash
+> git checkout --orphan nova origin/arena/7b5c4761-joker-kj
+> git commit -m "adota joker-kj"
+> git branch -M main
+> ```
 
 **Plano B — sem `git` (funciona sempre).** Baixe o pacote da branch (~100 MB)
 e sobreponha só o código, preservando `.env`, `session/` e `data/`:
