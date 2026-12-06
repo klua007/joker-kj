@@ -476,6 +476,7 @@ cp -a backup/pre-update-20250101-120000/. .
 
 ```bash
 node scripts/diagnose.js          # ambiente (Node, banco, motores, rede, IA)
+node scripts/versao.js            # versão do WhatsApp Web usada no handshake (erro 405)
 node scripts/downloads-doctor.js  # downloads: ambiente + rede + cada site + saída
 node scripts/downloads-doctor.js youtube   # só uma plataforma
 ```

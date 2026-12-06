@@ -124,16 +124,45 @@ antes. O 405 nunca cai no bloco genérico de "erro de rede".
 
 ## Testar no Termux
 
+### Antes: o código certo precisa estar no clone
+
+A correção vive na branch **`arena/7b5c4761-joker-kj`**; a `main` está no commit
+inicial. Se o seu clone está na `main` antiga, `connection/waVersion.js` não
+existe e qualquer `require` dele falha com `Cannot find module`.
+
 ```bash
 cd ~/joker-kj
-git pull                      # ou git checkout arena/7b5c4761-joker-kj
+git fetch origin arena/7b5c4761-joker-kj
+git checkout -B main origin/arena/7b5c4761-joker-kj     # traz TUDO (menus + 405)
+# ou, sem mexer na main:
+# git checkout -B fix-405 origin/arena/7b5c4761-joker-kj
+
+node scripts/versao.js        # se este arquivo existir no clone e apontar a correção, está certo
+```
+
+O `node scripts/versao.js` **diz sozinho** se a correção está instalada: numa
+instalação antiga ele não estoura stack trace — imprime o comando exato de
+atualização e a versão que aquela instalação usaria hoje.
+
+Se você atualizou e mesmo assim falta algo, force:
+
+```bash
+git status        # não pode aparecer "modified"/"deleted" nos arquivos do bot
+git reset --hard origin/arena/7b5c4761-joker-kj
+```
+
+### Comandos
+
+```bash
+cd ~/joker-kj
 node -v                       # 20+ (testado em 24.23.0)
 
 # 1) testes da versão (sem rede, ~1s)
 OWNER_NUMBER=55DDD9XXXXXXXX node test/waVersion.test.js
 
-# 2) ver a versão que o bot usaria AGORA (uma consulta real)
-node -e "require('./connection/waVersion').resolveVersion({}).then(r=>{console.log(r.version.join('.'),'| fonte:',r.source,'| validada como atual:',r.isLatest);process.exit(0)})"
+# 2) ver a versão que o bot usaria AGORA (consulta real, sai bonito)
+node scripts/versao.js
+node scripts/versao.js --limpo     # uma linha só
 
 # 3) subir o bot e observar os logs [VERSION]/[CONNECTION]
 npm start

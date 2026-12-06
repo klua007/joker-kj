@@ -85,9 +85,14 @@ try {
   try {
     const settings = require('../database/settings');
     const branding = require('../utils/branding');
-    const antigoBranding = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'data', 'branding.json'), 'utf8')
-    );
+    /*
+     * data/ é gitignored: numa instalação nova (ou após limpeza) o
+     * branding.json NÃO existe — e o módulo trata isso (readRaw → {}). O teste
+     * só precisa saber se havia algo para restaurar no final.
+     */
+    const brandingPath = path.join(ROOT, 'data', 'branding.json');
+    const tinhaBranding = fs.existsSync(brandingPath);
+    const antigoBranding = tinhaBranding ? JSON.parse(fs.readFileSync(brandingPath, 'utf8')) : null;
 
     branding.setPrefix('$');
     assert.strictEqual(settings.effectivePrefix(), '$', 'prefixo do dono = $');
@@ -269,10 +274,15 @@ try {
     ok('5: menus (texto/HTML) e help usam só o prefixo do dono');
 
     // devolve o ambiente EXATAMENTE como estava (o teste grava no branding.json)
-    fs.writeFileSync(
-      path.join(ROOT, 'data', 'branding.json'),
-      JSON.stringify(antigoBranding, null, 2)
-    );
+    if (tinhaBranding && antigoBranding) {
+      fs.writeFileSync(brandingPath, JSON.stringify(antigoBranding, null, 2));
+    } else {
+      try {
+        fs.unlinkSync(brandingPath);
+      } catch (_) {
+        /* já não existia: nada a desfazer */
+      }
+    }
   } catch (e) {
     fail('3/4: prefixo obrigatório', e);
   }
