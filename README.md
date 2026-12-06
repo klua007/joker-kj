@@ -462,6 +462,7 @@ cp -a backup/pre-update-20250101-120000/. .
 | `Bad MAC` / `Failed to decrypt` | Sessão corrompida ou número em uso em outro aparelho — apague `session/` e refaça pairing |
 | `Conexão perdida (restartRequired)` | **Sucesso** — WhatsApp aceitou código e pede reconexão, bot reconecta sozinho |
 | Pairing code não aparece / `Connection Closed` 428 | Aguarde websocket abrir (correção na versão atual). Se persistir, rate-limit 429 — aguarde 15-30min |
+| **Erro 405 `Connection Failure` antes do código** | O bot detecta a revisão atual do WhatsApp Web (`sw.js`) e faz **uma** retentativa automaticamente. Se persistir, veja `logs/` (`[VERSION]`) e defina `WA_VERSION=2,3000,<revisão>` no `.env`. Guia: [`VERSAO-WHATSAPP-405.md`](VERSAO-WHATSAPP-405.md) |
 | Fica "Aguardando autenticação" para sempre | Versão atual sempre mostra causa. Veja `logs/baileys-*.log` |
 | **Nenhum download funciona** | Rode `node scripts/downloads-doctor.js` — ele diz o que falhou, item por item. Guia: `DOWNLOAD-TROUBLESHOOTING.md` |
 | Download YouTube falha | `pkg install python ffmpeg && pip install -U yt-dlp` (**não** existe `pkg install yt-dlp`) + `node scripts/downloads-doctor.js youtube`. Se aparecer "Sign in to confirm you're not a bot", exporte os cookies e use `YT_COOKIES=./cookies.txt` |

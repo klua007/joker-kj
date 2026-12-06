@@ -355,33 +355,197 @@ const printQRIfNecessaryListener = (ev, logger) => {
 }
 
 /**
+ * Extrai a revisão do cliente do corpo do Service Worker do WhatsApp Web.
+ *
+ * O `sw.js` entrega a revisão como `client_revision` (às vezes escapada dentro
+ * de uma string JSON, ex.: \"client_revision\":123). A regex do projeto
+ * oficial (WhiskeySockets/Baileys) cobre as duas formas; não usamos posição
+ * fixa de texto.
+ *
+ * @param {string} body
+ * @returns {number|null} revisão (> 0) ou null se não existir/for inválida
+ */
+const parseClientRevision = (body) => {
+    if (typeof body !== 'string' || !body) return null
+    // cobre: client_revision:123 | "client_revision":123 | \"client_revision\":123
+    const match = body.match(/\\*"?client_revision\\*"?\s*:\s*\\*"?(\d{4,})/)
+    if (!match || !match[1]) return null
+    const revision = Number(match[1])
+    // revisões reais têm 9-10 dígitos (2.3000.<revisão>); descarta lixo
+    if (!Number.isSafeInteger(revision) || revision < 100000000 || revision > 9999999999) return null
+    return revision
+}
+
+/**
+ * Busca a versão ATUAL do cliente WhatsApp Web (revisão real) no Service
+ * Worker (`https://web.whatsapp.com/sw.js` → `client_revision`), igual ao
+ * `fetchLatestWaWebVersion()` do Baileys oficial.
+ *
+ * Diferenças em relação à versão do projeto oficial:
+ * - timeout próprio (AbortController) que cobre resolução DNS, TLS, conexão e
+ *   leitura do corpo — nunca trava a inicialização;
+ * - erro tipado em `reason` ('http' | 'revision' | 'timeout' | 'network' |
+ *   'aborted') para o chamador decidir o fallback e registrar a origem;
+ * - validação rigorosa da revisão (inteiro, faixa plausível);
+ * - NUNCA lança: sempre retorna `{ version, isLatest, source, revision?, error? }`.
+ *
+ * `isLatest: true` SOMENTE quando a revisão foi efetivamente obtida do
+ * WhatsApp Web nesta chamada. Fallback nunca é anunciado como atual.
+ *
+ * @param {{ timeout?: number, signal?: AbortSignal, fetchImpl?: Function, headers?: object }} [options]
+ * @returns {Promise<{version: number[], isLatest: boolean, source: string,
+ *                    revision?: number, error?: { reason: string, message: string, status?: number }}>}
+ */
+const fetchLatestWaWebVersion = async (options = {}) => {
+    const timeoutMs = Math.max(10, Number(options.timeout) || 10000)
+    const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch : null)
+    const fallback = () => ({
+        version: baileys_version_json_1.version,
+        isLatest: false,
+        source: 'embedded'
+    })
+
+    if (!fetchImpl) {
+        return {
+            ...fallback(),
+            error: { reason: 'network', message: 'fetch indisponível neste ambiente' }
+        }
+    }
+
+    const headers = {
+        // cabeçalhos mínimos do cliente web (evita bloqueio de robô)
+        'sec-fetch-site': 'none',
+        'user-agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        ...(options.headers || {})
+    }
+
+    // AbortController cobre TODO o ciclo (conexão + corpo), inclusive em Node
+    // sem AbortSignal.timeout. O sinal externo (se houver) é respeitado.
+    const controller = new AbortController()
+    let timer = null
+    const onExternalAbort = () => controller.abort(options.signal && options.signal.reason)
+    if (options.signal) {
+        if (options.signal.aborted) {
+            return {
+                ...fallback(),
+                error: { reason: 'aborted', message: 'consulta cancelada antes de começar' }
+            }
+        }
+        if (typeof options.signal.addEventListener === 'function') {
+            options.signal.addEventListener('abort', onExternalAbort, { once: true })
+        }
+    }
+
+    try {
+        timer = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs)
+        // Corrida entre o fetch e o abort: mesmo um fetch que IGNORA o signal
+        // (ou fica preso em DNS/TLS) não pode travar a inicialização.
+        const abortPromise = new Promise((_, reject) => {
+            const fail = () => reject(controller.signal.reason || new Error('aborted'))
+            if (controller.signal.aborted) fail()
+            else controller.signal.addEventListener('abort', fail, { once: true })
+        })
+        abortPromise.catch(() => {}) // evita unhandledRejection se o fetch vencer
+        const response = await Promise.race([
+            Promise.resolve().then(() =>
+                fetchImpl('https://web.whatsapp.com/sw.js', {
+                    method: 'GET',
+                    headers,
+                    signal: controller.signal
+                })
+            ),
+            abortPromise
+        ])
+
+        if (!response || !response.ok) {
+            const status = response && response.status
+            return {
+                ...fallback(),
+                error: {
+                    reason: 'http',
+                    status: Number.isFinite(status) ? status : undefined,
+                    message: 'resposta HTTP inválida do WhatsApp Web' + (status ? ' (' + status + ')' : '')
+                }
+            }
+        }
+
+        const body = await response.text()
+        const revision = parseClientRevision(body)
+        if (!revision) {
+            return {
+                ...fallback(),
+                error: {
+                    reason: 'revision',
+                    message: 'client_revision ausente ou inválida no sw.js'
+                }
+            }
+        }
+
+        return {
+            version: [2, 3000, revision],
+            isLatest: true,
+            source: 'whatsapp-web',
+            revision
+        }
+    } catch (error) {
+        const aborted = controller.signal.aborted
+        const timedOut = aborted && !(options.signal && options.signal.aborted)
+        return {
+            ...fallback(),
+            error: {
+                reason: timedOut ? 'timeout' : aborted ? 'aborted' : 'network',
+                message: (error && error.message) || 'falha de rede ao consultar o WhatsApp Web'
+            }
+        }
+    } finally {
+        if (timer) clearTimeout(timer)
+        if (options.signal && typeof options.signal.removeEventListener === 'function') {
+            options.signal.removeEventListener('abort', onExternalAbort)
+        }
+    }
+}
+
+/**
  * utility that fetches latest baileys version from the master branch.
  * Use to ensure your WA connection is always on the latest version
  */
 const fetchLatestBaileysVersion = async (options = {}) => {
-    // Fontes de versão em ordem de preferência. A primeira é o repositório
-    // OFICIAL do Baileys (WhiskeySockets), atualizado diariamente; a segunda
-    // é o repositório do fork (pode ficar desatualizado e causar erro 405
-    // "client outdated" no WhatsApp). Se todas falharem, usa a versão embutida.
+    // Fontes de versão em ordem de preferência.
+    //
+    // ⚠️ O Baileys oficial virou MONOREPO: o JSON saiu de src/Defaults/ e foi
+    // para packages/baileys/src/Defaults/. A URL antiga devolve 404 (silencioso)
+    // e o bot caía sempre na versão embutida — que, velha, causa o 405
+    // "client outdated". Por isso a lista já começa na URL nova.
     const VERSION_URLS = [
-        'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/baileys-version.json',
-        'https://raw.githubusercontent.com/Itsukichann/Baileys/refs/heads/master/lib/Defaults/baileys-version.json'
+        'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/packages/baileys/src/Defaults/baileys-version.json',
+        'https://api.github.com/repos/WhiskeySockets/Baileys/contents/packages/baileys/src/Defaults/baileys-version.json',
+        'https://raw.githubusercontent.com/WhiskeySockets/Baileys/master/src/Defaults/baileys-version.json'
     ]
-    const timeoutMs = (options && options.timeout) || 15000
+    const timeoutMs = Math.max(1000, Number(options.timeout) || 15000)
     let lastError = null
     for (const URL of VERSION_URLS) {
         try {
+            const headers = URL.includes('api.github.com')
+                ? { accept: 'application/vnd.github.raw', 'user-agent': 'joker-kj' }
+                : { 'user-agent': 'joker-kj' }
             const result = await axios_1.default.get(URL, {
                 ...options,
                 signal: undefined, // cada tentativa tem seu próprio timeout (axios timeout)
-                responseType: 'json',
+                headers: { ...headers, ...(options.headers || {}) },
+                responseType: URL.includes('api.github.com') ? 'text' : 'json',
                 timeout: timeoutMs
             })
-            const v = result.data && result.data.version
+            let raw = result.data
+            if (typeof raw === 'string') {
+                try { raw = JSON.parse(raw) } catch (_) { /* corpo não-JSON */ }
+            }
+            const v = raw && raw.version
             if (Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n))) {
                 return {
                     version: v,
-                    isLatest: true
+                    isLatest: true,
+                    source: 'baileys-github'
                 }
             }
             lastError = new Error('formato de versão inválido em ' + URL)
@@ -393,6 +557,7 @@ const fetchLatestBaileysVersion = async (options = {}) => {
     return {
         version: baileys_version_json_1.version,
         isLatest: false,
+        source: 'embedded',
         error: lastError
     }
 }
@@ -562,7 +727,9 @@ module.exports = {
   bindWaitForEvent, 
   bindWaitForConnectionUpdate, 
   printQRIfNecessaryListener, 
-  fetchLatestBaileysVersion, 
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
+  parseClientRevision,
   generateMdTagPrefix, 
   getStatusFromReceiptType, 
   getErrorCodeFromStreamError, 

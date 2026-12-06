@@ -18,7 +18,6 @@ const path = require('path');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   DisconnectReason,
   Browsers,
@@ -51,6 +50,17 @@ let reconnectInFlight = null;
 const reconnectHistory = [];
 let lastSessionSync = null;
 let conflictDetected = false;
+
+// Versão do protocolo usada no socket ATUAL (e se foi validada como atual).
+// O tratamento do 405 usa isso para decidir a retentativa controlada.
+let versionSource = null;
+let versionIsLatest = false;
+// Retentativa controlada por 405: no máximo UMA por janela de tempo, para
+// nunca entrar em ciclo de reconexão com a mesma revisão.
+let revalidatedForOutdated = false;
+// Revisão obtida do WhatsApp Web, guardada por processo: reconexões normais
+// reaproveitam sem nova consulta de rede; a retentativa de 405 força refresco.
+let cachedVersionInfo = null;
 
 // Diagnóstico focado no caminho de entrada. Desligado por padrão para não
 // acrescentar I/O ao runtime normal. Não registra texto/conteúdo de mensagens.
@@ -647,7 +657,7 @@ function disposeSocket() {
  * @param {object} opts { phone } — número normalizado (somente dígitos) para
  *   gerar o pairing code. Omitido quando há sessão registrada (restauração).
  */
-async function connect({ phone } = {}) {
+async function connect({ phone, revalidateVersion = false } = {}) {
   if (connecting) {
     logger.warn('já existe uma conexão em andamento (protegendo contra dupla conexão)');
     return sock;
@@ -694,22 +704,35 @@ async function connect({ phone } = {}) {
     sessionWasRegistered = !!state.creds.registered; // valor da TENTATIVA ATUAL
     logger.info({ registered: sessionWasRegistered }, 'auth state carregado');
 
-    // 3) versão do protocolo — com timeout (evita travar em rede lenta).
-    //    Prioridade: WA_VERSION do .env (fixa manualmente) → fetch automático
-    //    (agora consulta o repositório OFICIAL do Baileys, que é atualizado
-    //    diariamente) → versão embutida. A função NUNCA lança.
-    let version;
-    if (Array.isArray(CONFIG.waVersion)) {
-      version = CONFIG.waVersion;
-      logger.info({ version: version.join('.'), source: 'env' }, 'versão do WhatsApp definida (WA_VERSION)');
+    // 3) versão do protocolo — estratégia de prioridade em connection/waVersion.
+    //    WA_VERSION (.env) válida → revisão REAL do WhatsApp Web (sw.js) →
+    //    baileys-version.json oficial → versão embutida. Timeout embutido;
+    //    a função NUNCA lança e registra a origem usada.
+    const { resolveVersion } = require('./waVersion');
+    let versionInfo = null;
+    if (cachedVersionInfo && !revalidateVersion) {
+      versionInfo = cachedVersionInfo;
+      logger.info({ source: versionInfo.source, version: versionInfo.version.join('.') }, '[VERSION] reutilizando revisão já obtida nesta execução');
     } else {
-      const versionInfo = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(15000) });
-      version = versionInfo.version;
-      if (!versionInfo.isLatest) {
-        logger.warn('não foi possível obter a versão mais recente do WhatsApp — usando a versão embutida');
+      versionInfo = await resolveVersion({ envVersion: CONFIG.waVersion });
+      // WA_VERSION manual é soberana: não guardamos como cache "detectado".
+      if (versionInfo.source !== 'env') cachedVersionInfo = versionInfo;
+      if (revalidateVersion) {
+        logger.info({ source: versionInfo.source, validatedAsCurrent: versionInfo.isLatest }, '[VERSION] revisão reconsultada para a retentativa de 405');
       }
-      logger.info({ version: Array.isArray(version) ? version.join('.') : version }, 'versão do WhatsApp definida');
     }
+    const version = versionInfo.version;
+    versionSource = versionInfo.source;
+    versionIsLatest = versionInfo.isLatest;
+    logger.info(
+      {
+        version: version.join('.'),
+        source: versionInfo.source,
+        label: versionInfo.label,
+        validatedAsCurrent: versionInfo.isLatest,
+      },
+      '[CONNECTION] versão do protocolo definida — criando socket'
+    );
 
     // 4) cria o socket (com fingerprint e presença seguros anti-ban)
     const antiBan = require('../utils/antiBan');
@@ -1028,6 +1051,8 @@ function wireEvents(sockRef, saveCreds, generation) {
 /** Mensagem amigável (pt-BR) para um código de fechamento da conexão. */
 function friendlyCloseReason(statusCode) {
   switch (statusCode) {
+    case 405:
+      return 'O WhatsApp recusou a conexão com status 405 (Connection Failure). Isso costuma significar que a versão do cliente (revisão do WhatsApp Web) está desatualizada ou incompatível — não é falha de internet. O bot vai tentar UMA vez com a revisão atual; se não conseguir, defina WA_VERSION no .env com uma revisão atual (ex.: 2,3000,<revisão>).';
     case 429:
       return 'O WhatsApp limitou as tentativas de pareamento (rate-limit). Aguarde alguns minutos — às vezes horas — antes de tentar de novo.';
     case DisconnectReason.connectionClosed:
@@ -1088,6 +1113,9 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
     resetSocketHealth(openedAt);
     sessionBacklog.markSessionOnline(openedAt);
     resetReconnect();
+    // conexão validada: uma futura crise de 405 (horas depois) pode ter a sua
+    // própria retentativa controlada — o limite é por crise, não por processo
+    revalidatedForOutdated = false;
     sessionWasRegistered = true;
     pendingPhone = null;
     pairingCodeRequested = false;
@@ -1125,6 +1153,44 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
       return;
     }
     if (shutdownRequested) return;
+
+    /*
+     * 405 — VERSÃO DO CLIENTE REJEITADA
+     *
+     * O servidor respondeu `CB:failure reason=405` (ou rejeitou o upgrade do
+     * WebSocket com 405): a revisão anunciada não é mais aceita. NÃO é falha
+     * de internet.
+     *
+     * Regra anti-loop: no máximo UMA retentativa controlada por processo,
+     * reconsultando a revisão real do WhatsApp Web. Se essa revisão não puder
+     * ser obtida (ou já era a usada), paramos com diagnóstico — nunca
+     * reconectamos repetidamente com a mesma versão.
+     */
+    if (statusCode === 405) {
+      logger.error(
+        { socketGeneration: generation, statusCode, reason, versionSource, versionIsLatest },
+        '[CONNECTION_405_CLIENT_OUTDATED] versão do cliente rejeitada pelo WhatsApp'
+      );
+      logger.warn(
+        'a versão anunciada pode estar desatualizada/incompatível; isso NÃO indica problema de internet'
+      );
+      if (revalidatedForOutdated) {
+        logger.error(
+          'já houve uma retentativa com a revisão atual — parando para não repetir a mesma versão em ciclo'
+        );
+        emitStatus({
+          type: 'failed',
+          reason:
+            friendlyCloseReason(405) +
+            ' Já tentamos reconsultar a revisão atual; o problema persiste. Não há novas tentativas automáticas.',
+        });
+        return;
+      }
+      revalidatedForOutdated = true;
+      logger.info('reconsultando a revisão do WhatsApp Web antes da única retentativa controlada');
+      scheduleReconnect(3000, { revalidateVersion: true });
+      return;
+    }
 
     if (statusCode === 429) {
       // WhatsApp limitou tentativas de pareamento
@@ -1205,7 +1271,7 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
 /* --------------------------- reconexão ------------------------------- */
 
 /** Reconexão com backoff exponencial (5s → 60s). */
-function scheduleReconnect(minDelay = 0) {
+function scheduleReconnect(minDelay = 0, opts = {}) {
   if (isConnected()) {
     logger.info({ reason: 'already_open', socketGeneration: activeGeneration }, '[RECONNECT_SKIPPED]');
     return;
@@ -1229,7 +1295,7 @@ function scheduleReconnect(minDelay = 0) {
   emitStatus({ type: 'reconnecting', delay, attempt: reconnectAttempts });
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    reconnectInFlight = connect({}).catch((err) => {
+    reconnectInFlight = connect({ revalidateVersion: Boolean(opts.revalidateVersion) }).catch((err) => {
       logger.error({ errorName: err.name, errorMessage: err.message }, '[RECONNECT_ERROR]');
     }).finally(() => {
       reconnectInFlight = null;
@@ -1354,4 +1420,28 @@ module.exports = {
   isShutdownRequested,
   handleConnectionUpdate,
   resetReconnect,
+  /* diagnóstico/ testes — não usados pelo runtime de comandos */
+  _internal: {
+    get versionSource() {
+      return versionSource;
+    },
+    get versionIsLatest() {
+      return versionIsLatest;
+    },
+    get revalidatedForOutdated() {
+      return revalidatedForOutdated;
+    },
+    get cachedVersionInfo() {
+      return cachedVersionInfo;
+    },
+    set cachedVersionInfo(value) {
+      cachedVersionInfo = value;
+    },
+    resetForTests() {
+      revalidatedForOutdated = false;
+      cachedVersionInfo = null;
+      versionSource = null;
+      versionIsLatest = false;
+    },
+  },
 };

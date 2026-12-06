@@ -104,7 +104,8 @@ function envList(key) {
 /**
  * Versão do protocolo do WhatsApp (WA_VERSION no .env), no formato
  * "2,3000,1043857760" (igual ao baileys-version.json). Retorna null se
- * não definida/inválida — nesse caso o bot usa fetchLatestBaileysVersion.
+ * não definida/inválida — nesse caso o bot detecta a revisão atual
+ * (connection/waVersion.js).
  */
 function envVersion(key) {
   const raw = envStr(key, '');
@@ -377,9 +378,10 @@ const CONFIG = {
   },
 
   // versão do protocolo do WhatsApp. Se WA_VERSION estiver no .env
-  // (ex.: "2,3000,1043857760"), o bot usa ela direto — evita o erro 405
-  // ("client outdated") quando o WhatsApp sobe a versão. Se não definida,
-  // usa fetchLatestBaileysVersion (que agora consulta o repositório oficial).
+  // (ex.: "2,3000,1043857760"), ela é soberana — nada a sobrescreve.
+  // Se não definida/vazia, connection/waVersion.js detecta a revisão atual
+  // do WhatsApp Web (sw.js) e, se falhar, cai no baileys-version.json oficial
+  // e por último na versão embutida (nunca anuncia fallback como "atual").
   waVersion: envVersion('WA_VERSION'),
 
   limits: {
