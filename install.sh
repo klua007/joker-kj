@@ -129,6 +129,19 @@ if [ ! -f package.json ] && [ ! -f index.js ]; then
   fi
 fi
 
+# ---- 0) versão do código: a correção do 405 está nesta branch? ----
+# A main (commit inicial) NÃO tem connection/waVersion.js. Se o clone veio da
+# main antiga, o bot anuncia uma revisão velha e pode receber 405. O teste é
+# objetivo: o arquivo existir.
+if [ ! -f connection/waVersion.js ]; then
+  info "Este código é ANTERIOR à correção de versão (erro 405)."
+  info "Para atualizar (mantendo seus dados e session/):"
+  info "  git fetch origin arena/7b5c4761-joker-kj"
+  info "  git checkout -B main origin/arena/7b5c4761-joker-kj"
+  info "Instalação por zip: baixe o pacote da branch acima em codeload.github.com."
+  info "Seguindo a instalação; depois confirme com: node scripts/versao.js"
+fi
+
 # ---- 1) Node ----
 if ! command -v node >/dev/null 2>&1; then
   err "Node.js não encontrado."

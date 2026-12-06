@@ -151,6 +151,49 @@ git status        # não pode aparecer "modified"/"deleted" nos arquivos do bot
 git reset --hard origin/arena/7b5c4761-joker-kj
 ```
 
+### Se o `git fetch` disser "couldn't find remote ref"
+
+Isso acontece quando o clone está inutilizável (URL/credencial antiga no
+`remote`, repositório renomeado, cópia de outra pasta). A branch **existe**
+(`da7160c0`) e o repositório é público — o problema é local. Diagnóstico:
+
+```bash
+git remote -v                     # deve ser https://github.com/klua007/joker-kj.git
+git ls-remote origin arena/7b5c4761-joker-kj   # se vazio, o remote está errado
+```
+
+Corrija o remote e tente de novo:
+
+```bash
+git remote set-url origin https://github.com/klua007/joker-kj.git
+git fetch origin arena/7b5c4761-joker-kj
+git checkout -B main origin/arena/7b5c4761-joker-kj
+```
+
+**Plano B — sem `git` (funciona sempre).** Baixe o pacote da branch (~100 MB)
+e sobreponha só o código, preservando `.env`, `session/` e `data/`:
+
+```bash
+cd ~
+curl -L -o joker-fix.tar.gz \
+  https://codeload.github.com/klua007/joker-kj/tar.gz/refs/heads/arena/7b5c4761-joker-kj
+tar -xzf joker-fix.tar.gz
+cp -r joker-kj-arena-7b5c4761-joker-kj/. joker-kj/     # NÃO apaga .env/session/data
+cd ~/joker-kj
+node scripts/versao.js                                  # confirma que a correção veio
+```
+
+O `cp` **sobrepõe apenas os arquivos do código**; `.env`, `session/`, `data/`,
+`logs/` e `backup/` não existem no pacote e continuam intactos. Confira depois
+com `ls connection/waVersion.js`.
+
+Em seguida, se as dependências mudaram:
+
+```bash
+npm install --ignore-scripts
+./install.sh          # compila better-sqlite3 no Termux, se preciso
+```
+
 ### Comandos
 
 ```bash
