@@ -33,10 +33,9 @@ const HTML_POR_TELA = {
 /**
  * Abre a tela respeitando a interface DO USUÁRIO.
  *
- *   HTML        → card (menuFormat.abrir; a escolha do usuário já é lida lá)
- *   BOTÃO NOVO  → botões interativos nativos com o menu da tela
- *   BOTÃO       → lista/botões convencionais de sempre
- *   TEXTO       → menu textual completo com a imagem (nunca "mudo")
+ *   HTML   → card (menuFormat.abrir; a escolha do usuário já é lida lá)
+ *   BOTÃO  → lista/botões convencionais de sempre
+ *   TEXTO  → menu textual completo com a imagem (nunca "mudo")
  */
 async function openOrText(ctx, screen) {
   const alvo = HTML_POR_TELA[screen];
@@ -60,19 +59,13 @@ async function openOrText(ctx, screen) {
     if (enviado) return;
   }
 
-  // 2) BOTÃO NOVO — menu de texto da tela + botões nativos
-  if (mode === 'buttons2') {
-    const { sendNativeButtons, navigationButtons } = require('../../utils/userInterface');
-    await buttons.sendMainMenu(ctx); // texto/imagem do menu
-    await sendNativeButtons(ctx, {
-      text: `✨ Atalhos — ${ctx.prefix}menu para o menu completo.`,
-      buttons: navigationButtons(),
-      imageKey: 'main',
-    });
-    return;
-  }
+  /*
+   * (O antigo ramo do "BOTÃO NOVO" morava aqui: ele enviava o menu em TEXTO
+   * e DEPOIS os botões — duas mensagens para um comando só. A interface foi
+   * removida e essa duplicação sumiu junto: o BOTÃO agora é um envio único.)
+   */
 
-  // 3) lista/botões interativos (comportamento de sempre)
+  // 2) lista/botões interativos (comportamento de sempre)
   if (mode === 'buttons' && settings.buttonsEnabled()) {
     require('../../menus/screens');
     await nav.openScreen(ctx, screen);

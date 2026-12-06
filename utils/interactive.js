@@ -439,7 +439,7 @@ async function sendList(
 
 
 /**
- * BOTÕES NATIVOS (BOTÃO NOVO) — texto do menu + até 3 botões interativos,
+ * BOTÕES NATIVOS (BOTÃO) — texto do menu + até 3 botões interativos,
  * com a imagem do menu no cabeçalho quando disponível.
  *
  * É o formato mais leve (não abre seletor nem card): o texto completo continua
@@ -492,7 +492,7 @@ async function sendQuickButtons(
       {
         err: err && err.message,
       },
-      'botões nativos (BOTÃO NOVO) falharam'
+      'botões nativos (BOTÃO) falharam'
     );
     return false;
   }

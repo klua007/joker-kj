@@ -13,17 +13,23 @@
  *   sendInterfaceMessage(userId, messageData) → envio com fallback
  *
  * Modos:
- *   text      TEXTO — padrão absoluto. Imagem do menu + texto completo.
- *   buttons   BOTÃO — listas/botões convencionais que já existem (nav/lista).
- *   buttons2  BOTÃO NOVO — botões interativos nativos (quick_reply/cta_url).
+ *   text      TEXTO — imagem do menu + texto completo numa mensagem.
+ *   buttons   BOTÃO — botões nativos + lista interativa (PADRÃO do produto;
+ *             é também o que a antiga LISTA NATIVA — `lista` — virou).
  *   html      HTML — card richResponseMessage (menus/html).
+ *
+ * São EXATAMENTE três modos.
+ *
+ * O antigo "BOTÃO NOVO" foi REMOVIDO: ele é o que hoje se chama BOTÃO. Quem
+ * tinha a preferência antiga (`buttons2`) é migrado na leitura — ver
+ * database/userInterfacePrefs.js.
  *
  * Regras que este módulo garante:
  *   - preferência é INDIVIDUAL e global para aquela pessoa (todos os chats);
  *   - quem nunca escolheu, escolheu algo inválido ou cujo formato não é
  *     suportado no momento cai em TEXTO — nunca fica sem menu;
  *   - um usuário mudando de modo JAMAIS altera outro (a chave é o JID);
- *   - o modo seguro bloqueia buttons/buttons2/html e o fallback é TEXTO;
+ *   - o modo seguro bloqueia buttons/html e o fallback é TEXTO;
  *   - a imagem do menu é enviada com o TEXTO (legenda), nunca "sumida".
  */
 
@@ -61,17 +67,7 @@ function identitiesOf(userId) {
  */
 function supportOf(mode, ctx = {}) {
   if (mode === 'text') return { supported: true, reason: '' };
-  if (mode === 'lista') {
-    // lista nativa: respeita o modo seguro e precisa de sendMessage
-    if (safety.blocksInteractive()) {
-      return { supported: false, reason: 'modo seguro bloqueia listas nativas' };
-    }
-    if (!ctx || !ctx.socket || typeof ctx.socket.sendMessage !== 'function') {
-      return { supported: false, reason: 'socket sem envio de mensagens' };
-    }
-    return { supported: true, reason: '' };
-  }
-  if (mode === 'buttons' || mode === 'buttons2') {
+  if (mode === 'buttons') {
     if (safety.blocksInteractive()) {
       return { supported: false, reason: 'modo seguro bloqueia botões/listas' };
     }
@@ -113,7 +109,7 @@ function getUserInterface(userId, ctx = {}) {
   const stored = prefs.get(aliases);
   const saved = stored.source === 'saved' ? stored.mode : null;
 
-  // Nada escolhido → LISTA NATIVA (padrão do produto).
+  // Nada escolhido → BOTÃO (padrão do produto: lista/botões nativos).
   let mode = saved || DEFAULT_MODE;
   let source = saved ? 'saved' : 'default';
   let support = supportOf(mode, ctx);
@@ -160,10 +156,6 @@ function resolveRenderer(mode) {
       return 'html';
     case 'buttons':
       return 'buttons';
-    case 'buttons2':
-      return 'buttons2';
-    case 'lista':
-      return 'lista';
     case 'text':
     default:
       return 'text';
@@ -175,7 +167,7 @@ function resolveRenderer(mode) {
  * @param {string|string[]|object} userId
  * @param {object} menuData { kind, categoria, foco, forceText, ... }
  * @param {object} [ctx]
- * @returns {{renderer:'text'|'buttons'|'buttons2'|'html', interface:object, menuData:object}}
+ * @returns {{renderer:'text'|'buttons'|'html', interface:object, menuData:object}}
  */
 function renderMenu(userId, menuData = {}, ctx = {}) {
   const who = getUserInterface(userId, ctx || menuData.ctx || {});
@@ -324,7 +316,7 @@ async function replyLong(ctx, text, options = {}) {
 }
 
 /* ------------------------------------------------------------------ */
-/* BOTÃO NOVO — botões interativos nativos (mantém o "tema" atual)     */
+/* BOTÃO — botões interativos nativos (mantém o "tema" atual)           */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -364,10 +356,10 @@ async function sendNativeButtons(ctx, { text, title, footer, buttons = [], image
     });
     if (ok) return true;
   } catch (err) {
-    logger.warn({ err: (err && err.message) || String(err) }, '[UI] BOTÃO NOVO falhou');
+    logger.warn({ err: (err && err.message) || String(err) }, '[UI] BOTÃO falhou');
   }
 
-  logger.warn('[UI] BOTÃO NOVO não entregue — fallback para TEXTO');
+  logger.warn('[UI] BOTÃO não entregue — fallback para TEXTO');
   return false;
 }
 
@@ -420,8 +412,8 @@ async function sendInterfaceMessage(userId, messageData = {}) {
     return await textFallback('HTML indisponível neste contexto');
   }
 
-  /* ---------------- BOTÃO / BOTÃO NOVO ---------------- */
-  if (target === 'buttons' || target === 'buttons2') {
+  /* ---------------- BOTÃO ---------------- */
+  if (target === 'buttons') {
     const support = supportOf(target, ctx);
     if (support.supported && typeof messageData.sendInteractive === 'function') {
       try {
@@ -432,7 +424,12 @@ async function sendInterfaceMessage(userId, messageData = {}) {
         return await textFallback(`${target} falhou: ${(err && err.message) || err}`);
       }
     }
-    if (target === 'buttons2' && support.supported && messageData.buttons) {
+    /*
+     * BOTÃO tem duas entregas possíveis, na ordem: botões nativos
+     * (quick_reply, quando o payload traz `buttons`) e, se não houver botões,
+     * a lista interativa (`sendInteractive`). Qualquer falha cai no TEXTO.
+     */
+    if (support.supported && messageData.buttons) {
       const ok = await sendNativeButtons(ctx, {
         text: messageData.text,
         title: messageData.title,
@@ -440,13 +437,13 @@ async function sendInterfaceMessage(userId, messageData = {}) {
         buttons: messageData.buttons,
         imageKey: messageData.imageKey,
       });
-      if (ok) return done(true, 'buttons2', false, '');
-      return await textFallback('BOTÃO NOVO não entregue');
+      if (ok) return done(true, 'buttons', false, '');
+      return await textFallback('BOTÃO não entregue');
     }
     return await textFallback(support.reason || `${target} indisponível`);
   }
 
-  /* ---------------- TEXTO (padrão absoluto) ---------------- */
+  /* ---------------- TEXTO (fallback universal) ---------------- */
   return await textFallback('');
 
   async function textFallback(reason) {

@@ -253,8 +253,35 @@ try {
     }
     assert.ok(htmls.length >= 1, 'menu HTML saiu em card(s)');
     const todosHtml = htmls.join('\n');
-    const gatilhos = [...todosHtml.matchAll(/data-usar="([^"]+)"/g)].map((m) => m[1]);
-    assert.ok(gatilhos.length > 0, 'cards têm gatilhos Usar');
+    /*
+     * O card do catálogo INTEIRO não traz o botão "Usar" (ele custava ~28 KB e
+     * era o que dividia o menu em 3 mensagens). Os cards de UMA categoria
+     * continuam com o botão — é lá que ele é útil. Testamos os dois casos.
+     */
+    const mainDoMenu = [...todosHtml.matchAll(/data-usar="([^"]+)"/g)].map((m) => m[1]);
+    assert.strictEqual(mainDoMenu.length, 0, 'catálogo inteiro não enche de botões "Usar"');
+
+    const catHtml = (
+        await (async () => {
+          const menuHtml = require('../menus/html');
+          const sentCat = [];
+          const ctxCat = {
+            socket: { relayMessage: async (jid, m) => { sentCat.push(m); return { key: { id: 'C' } }; } },
+            remoteJid: OWNER,
+            sender: OWNER,
+            prefix: '$',
+            isGroup: false,
+            isOwner: true,
+            reply: async () => ({}),
+            pushName: 'Dono',
+            message: { key: { remoteJid: OWNER } },
+          };
+          await menuHtml.enviar(ctxCat, { kind: 'categoria', categoria: 'downloads' });
+          return sentCat;
+        })()
+      ).map((m) => lerCard(m)).find(Boolean);
+    const gatilhos = [...String(catHtml || '').matchAll(/data-usar="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(gatilhos.length > 0, 'card de CATEGORIA tem gatilhos Usar');
     assert.strictEqual(gatilhos.filter((t) => t.startsWith('!')).length, 0, 'nenhum gatilho com "!"');
     const exemplos = [...todosHtml.matchAll(/Ex\.: <code>([^<]+)/g)].map((m) => m[1]);
     assert.strictEqual(exemplos.filter((t) => t.startsWith('!')).length, 0, 'nenhum exemplo com "!"');

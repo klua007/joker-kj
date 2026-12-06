@@ -582,16 +582,17 @@ Responder a uma mensagem **do bot** não conta como alvo. Resolvedor único:
 
 Cada pessoa escolhe **como vê os menus**, e essa escolha é só dela: vale em
 todos os chats (grupos e privado), sobrevive a reinício e nunca muda a
-interface dos outros. Quem nunca configurou recebe **TEXTO**.
+interface dos outros. Quem nunca configurou recebe **BOTÃO** (que sai como lista
+nativa do WhatsApp; sem suporte no aparelho, cai em TEXTO sozinho). São
+**exatamente três** interfaces: TEXTO, BOTÃO e HTML.
 
 | Comando | O que faz |
 | --- | --- |
 | `!modo` | mostra o **seu** modo atual |
 | `!modo texto` | TEXTO (padrão): imagem do menu + menu completo na legenda, numa mensagem |
 | `!modo botao` | BOTÃO: listas/menus interativos já existentes |
-| `!modo botao novo` | BOTÃO NOVO: botões rápidos nativos + menu |
 | `!modo html` | HTML: card de menu (quando disponível) |
-| `!modo reset` | volta ao padrão (TEXTO) |
+| `!modo reset` | volta ao padrão (BOTÃO) |
 | `!texto`, `!botaonovo on\|off`, `!html on\|off`, `!botao on\|off` | atalhos equivalentes |
 
 Se o formato escolhido não estiver disponível no aparelho/canal, a pessoa

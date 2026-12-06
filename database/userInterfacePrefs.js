@@ -3,12 +3,18 @@
  *
  * Guarda, para cada pessoa, o formato de menu que ELA escolheu:
  *
- *   lista     → LISTA NATIVA (padrão do produto: a janelinha de seleção do
- *               WhatsApp, com seções e navegação — menus/interactive.js)
  *   text      → TEXTO (imagem do menu + texto completo numa mensagem)
- *   buttons   → BOTÃO (listas/botões convencionais que já existem)
- *   buttons2  → BOTÃO NOVO (botões interativos nativos do WhatsApp)
+ *   buttons   → BOTÃO (botões/listas nativos do WhatsApp)
  *   html      → HTML (card richResponseMessage)
+ *
+ * INTERFACES FINAIS: exatamente TRÊS — TEXTO · BOTÃO · HTML.
+ *
+ * Duas escolhas antigas continuam aceitas na LEITURA e caem no BOTÃO, para
+ * ninguém perder a preferência:
+ *   - `buttons2` (o antigo "BOTÃO NOVO", removido como interface própria);
+ *   - `lista` (LISTA NATIVA, que nada mais é do que o BOTÃO renderizado como
+ *     lista — `settings.normalizeNavigationMode` já tratava assim).
+ * Nada é apagado do banco: a linha antiga continua lá e é reinterpretada.
  *
  * Regras de identidade (a razão deste arquivo existir):
  *   - a chave é o JID do usuário na forma canônica (PN quando conhecido);
@@ -26,32 +32,38 @@
 const { prepare } = require('./database');
 
 /** Modos válidos (ordem de exibição nos menus de ajuda). */
-const MODES = Object.freeze(['lista', 'text', 'buttons', 'buttons2', 'html']);
+const MODES = Object.freeze(['text', 'buttons', 'html']);
 
 const ALIASES = Object.freeze({
-  // "lista" = menu interativo nativo (a janelinha do WhatsApp)
-  lista: ['lista', 'list', 'nativo', 'menu', 'menulista', 'menuinterativo'],
   text: ['texto', 'text', 'txt'],
-  buttons: ['botao', 'botão', 'botoes', 'botões', 'button', 'buttons'],
-  buttons2: ['botaonovo', 'botãonovo', 'botao novo', 'botão novo', 'novobotao', 'novo', 'new', 'interativo'],
+  /*
+   * O BOTÃO absorveu o antigo "BOTÃO NOVO": os aliases antigos continuam
+   * aceitos (quem tinha o costume de digitar `!botaonovo` não quebra), mas
+   * todos apontam para o MESMO modo `buttons`.
+   */
+  buttons: [
+    'botao', 'botão', 'botoes', 'botões', 'button', 'buttons',
+    'botaonovo', 'botãonovo', 'botao novo', 'botão novo', 'novobotao', 'interativo',
+    // a LISTA NATIVA é o BOTÃO renderizado como lista (mesma família)
+    'lista', 'list', 'nativo', 'menu', 'menulista', 'menuinterativo',
+  ],
   html: ['html', 'card', 'webview'],
 });
 
 /** Nome legível (usado nos comandos). */
 const LABELS = Object.freeze({
-  lista: '📋 LISTA NATIVA',
   text: '📝 TEXTO',
   buttons: '🔘 BOTÃO',
-  buttons2: '✨ BOTÃO NOVO',
   html: '🌐 HTML',
 });
 
 /**
- * O padrão do produto: LISTA NATIVA (menu interativo de verdade).
- * Quem não configurou nada recebe a lista do WhatsApp; se o aparelho/versão
- * não aceitar, o próprio envio cai para TEXTO sem que a pessoa perceba.
+ * O padrão do produto: BOTÃO — que já sai como lista nativa do WhatsApp quando
+ * o aparelho aceita. Quem não configurou nada recebe o menu com opções
+ * clicáveis; se o aparelho/versão não aceitar, o próprio envio cai para TEXTO
+ * sem que a pessoa perceba.
  */
-const DEFAULT_MODE = 'lista';
+const DEFAULT_MODE = 'buttons';
 
 function nowIso() {
   return new Date().toISOString();
@@ -81,16 +93,23 @@ function isUserJid(value) {
 /**
  * Normaliza texto de comando → modo.
  * `botao novo` chega como dois args em alguns fluxos; quem chama junta antes.
- * @returns {'text'|'buttons'|'buttons2'|'html'|null}
+ * @returns {'text'|'buttons'|'html'|null}
  */
 function normalizeMode(input) {
   const raw = String(input === undefined || input === null ? '' : input).trim().toLowerCase().replace(/\s+/g, ' ');
   if (!raw) return null;
+  /*
+   * MIGRAÇÃO (dados já gravados): `buttons2` era o id do "BOTÃO NOVO".
+   * A interface foi removida e o BOTÃO atual faz o mesmo — então a leitura
+   * converte sem tocar no resto do banco. Vale também para valores com
+   * variação de caixa (`Buttons2`).
+   */
+  if (raw === 'buttons2') return 'buttons';
   for (const mode of MODES) {
     if (mode === raw) return mode;
     if ((ALIASES[mode] || []).includes(raw)) return mode;
   }
-  // "botão novo"/"botao novo" com grafia colada: botaonovo / botãonovo
+  // grafia colada: botaonovo / botãonovo
   const colado = raw.replace(/[\s_-]+/g, '');
   for (const mode of MODES) {
     if ((ALIASES[mode] || []).some((a) => a.replace(/\s+/g, '') === colado)) return mode;

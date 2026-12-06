@@ -6,12 +6,14 @@
  *  1) usuário novo (nunca configurou) → TEXTO (padrão absoluto)
  *  2) João escolhe HTML → só ele fica HTML; Maria continua TEXTO
  *  3) sobrevive a reinício (processo novo lendo o MESMO banco)
- *  4) Carlos escolhe BOTÃO NOVO → só ele muda
+ *  4) Carlos usa `!botaonovo` (alias do BOTÃO) → só ele muda, UMA mensagem
  *  5) Maria escolhe BOTÃO → não toca na escolha do João
  *  6) reset (`!modo texto`) volta ao TEXTO
  *  7) formato incompatível/indisponível → TEXTO (sem quebrar o menu)
  *  8) imagem do menu sai COM o texto no modo TEXTO (legenda), e a falta de
  *     imagem nunca deixa o bot mudo
+ *  8b) BOTÃO manda UMA única mensagem (o antigo "BOTÃO NOVO" mandava texto +
+ *     botões em dois envios e foi removido)
  *  9) grupos e privado usam a MESMA preferência da pessoa
  * 10) JID × LID × número com device: a mesma pessoa é uma só
  * 11) nenhuma mistura de preferências (cada JID tem o seu modo)
@@ -137,23 +139,25 @@ async function main() {
   const prefix = settings.effectivePrefix();
 
   /* ------------------------------------------------------------------ */
-  /* 1) usuário novo → LISTA NATIVA (padrão do produto)                   */
+  /* 1) usuário novo → BOTÃO (lista nativa) — padrão do produto           */
   /* ------------------------------------------------------------------ */
   try {
     settings.setButtonsEnabled(false);
     const who = ui.getUserInterface(NOVO, { socket: sock });
-    assert.strictEqual(who.mode, 'lista', 'usuário novo → LISTA NATIVA');
+    // São TRÊS interfaces: texto · botão · html. O padrão é o BOTÃO, que
+    // justamente por isso sai como LISTA NATIVA (a melhor forma do botão).
+    assert.strictEqual(who.mode, 'buttons', 'usuário novo → BOTÃO (padrão)');
     assert.strictEqual(who.source, 'default', 'sem preferência salva');
 
     const { sent: s } = await run('menu', [], NOVO);
-    // Novo padrão do produto: LISTA NATIVA (menu interativo de verdade).
+    // Formato padrão do BOTÃO: LISTA NATIVA (menu interativo de verdade).
     const lista = s.find((x) => Array.isArray(x.content.interactiveButtons));
     assert.ok(lista, 'usuário novo recebe a LISTA NATIVA (padrão)');
     const params = JSON.parse(lista.content.interactiveButtons[0].buttonParamsJson);
     assert.strictEqual(params.title, 'ABRIR MENU', 'botão = ABRIR MENU');
     assert.ok(Buffer.isBuffer(lista.content.image), 'lista com a imagem do menu');
     assert.ok(!cards(s).length, 'usuário novo NÃO recebe card HTML');
-    ok('1: usuário novo → LISTA NATIVA (sem configurar nada)');
+    ok('1: usuário novo → BOTÃO/lista nativa (sem configurar nada)');
   } catch (e) {
     fail('1: usuário novo', e);
   }
@@ -167,7 +171,7 @@ async function main() {
     });
     assert.ok(texts(r.sent).some((t) => /Sua interface:.*HTML/i.test(t)), 'confirmou o HTML');
     assert.strictEqual(prefs.get(JOao).mode, 'html', 'banco: João = html');
-    assert.strictEqual(prefs.get(MARIA).mode, 'lista', 'Maria não foi tocada (segue no padrão)');
+    assert.strictEqual(prefs.get(MARIA).mode, 'buttons', 'Maria não foi tocada (segue no padrão)');
 
     // a escolha do usuário vale mesmo com o modo HTML GLOBAL desligado
     assert.strictEqual(settings.menuHtmlEnabled(), false, 'global continua desligado');
@@ -182,9 +186,9 @@ async function main() {
     assert.strictEqual(cards(sm.sent).length, 0, 'Maria NÃO recebe HTML');
     assert.ok(
       sm.sent.some((x) => Array.isArray(x.content.interactiveButtons)),
-      'Maria (sem preferência) recebe a LISTA NATIVA padrão'
+      'Maria (sem preferência) recebe o BOTÃO padrão (lista nativa)'
     );
-    ok('2: João → HTML; Maria fica no padrão LISTA NATIVA (preferência individual)');
+    ok('2: João → HTML; Maria fica no BOTÃO padrão (preferência individual)');
   } catch (e) {
     fail('2: João HTML', e);
   }
@@ -208,8 +212,8 @@ async function main() {
     const linha = saida.split('\n').find((l) => l.startsWith('PERSIST:'));
     const st = JSON.parse(linha.replace('PERSIST:', ''));
     assert.strictEqual(st.joao, 'html', 'João continua HTML depois do reinício (lido pelo LID)');
-    assert.strictEqual(st.maria, 'lista', 'Maria continua no padrão LISTA NATIVA');
-    assert.strictEqual(st.novo, 'lista', 'usuário novo continua no padrão');
+    assert.strictEqual(st.maria, 'buttons', 'Maria continua no BOTÃO padrão');
+    assert.strictEqual(st.novo, 'buttons', 'usuário novo continua no BOTÃO padrão');
     assert.strictEqual(st.ef, 'html', 'interface efetiva do João = HTML');
     ok('3: preferências sobrevivem ao reinício (banco)');
   } catch (e) {
@@ -217,28 +221,49 @@ async function main() {
   }
 
   /* ------------------------------------------------------------------ */
-  /* 4) Carlos → BOTÃO NOVO                                              */
+  /* 4) Carlos → BOTÃO (via `!botaonovo`, alias legado)                   */
   /* ------------------------------------------------------------------ */
   try {
     await run('botaonovo', ['on'], CARLOS);
-    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons2', 'banco: Carlos = botão novo');
+    // o "BOTÃO NOVO" saiu; `!botaonovo` continua funcionando como atalho do BOTÃO
+    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons', 'banco: Carlos = BOTÃO');
     assert.strictEqual(prefs.get(JOao).mode, 'html', 'João intacto');
 
     const sc = await run('menu', [], CARLOS);
-    // o menu completo continua saindo em TEXTO com imagem (nada de menu mudo)
-    assert.strictEqual(images(sc.sent).length, 1, 'Carlos recebe o menu em texto com imagem');
-    // e os botões interativos nativos vêm junto (atalhos rápidos)
-    const nav = sc.sent.find((x) => x.content && Array.isArray(x.content.interactiveButtons));
-    assert.ok(nav, 'Carlos recebe os botões interativos nativos');
+    /*
+     * O BOTÃO é UM envio: menu completo em texto (com a imagem no cabeçalho)
+     * acompanhado dos botões nativos. O antigo "BOTÃO NOVO" mandava o texto e
+     * DEPOIS os botões, duas mensagens por comando — isso não volta.
+     */
+    // `react` é reação (não é mensagem); o que conta é o envio do menu
+    const msgs = sc.sent.filter((x) => x.content && !x.content.react);
+    assert.strictEqual(msgs.length, 1, 'BOTÃO manda UMA mensagem (sem duplicar)');
+    const nav = msgs[0];
+    /*
+     * O BOTÃO usa `single_select` (lista nativa): os ids ficam nas seções,
+     * não no topo do botão. Coletamos os dois formatos.
+     */
+    const ids = [];
+    for (const b of nav.content.interactiveButtons || []) {
+      const params = JSON.parse(b.buttonParamsJson || '{}');
+      if (params.id) ids.push(String(params.id));
+      for (const sec of params.sections || []) {
+        for (const row of sec.rows || []) if (row.id) ids.push(String(row.id));
+      }
+    }
+    assert.ok(ids.length > 0, 'o BOTÃO traz opções clicáveis');
     assert.ok(
-      /Atalhos|Joker/i.test(String(nav.content.text || nav.content.caption || '')),
-      'os botões vêm com instrução'
+      ids.every((i) => i.startsWith('lua') || i.startsWith('lua:ui:')),
+      `todas as opções têm handler registrado (sem clique órfão): ${ids.slice(0, 3).join(', ')}`
     );
-    const ids = nav.content.interactiveButtons.map((b) => JSON.parse(b.buttonParamsJson).id);
-    assert.ok(ids.some((i) => i.startsWith('lua:ui:')), 'botões têm handlers registrados (sem clique órfão)');
-    ok('4: Carlos → BOTÃO NOVO (menu em texto + botões nativos), João e Maria intactos');
+    assert.ok(
+      nav.content.text || nav.content.caption,
+      'a mensagem traz o menu em texto junto dos botões'
+    );
+    assert.strictEqual(images(msgs).length, 1, 'a imagem do menu vai no mesmo envio');
+    ok('4: Carlos → BOTÃO (uma mensagem com menu + botões), João e Maria intactos');
   } catch (e) {
-    fail('4: Carlos botão novo', e);
+    fail('4: Carlos BOTÃO', e);
   }
 
   /* ------------------------------------------------------------------ */
@@ -322,7 +347,7 @@ async function main() {
 
     // preferência inválida no banco → TEXTO
     database.get().prepare("UPDATE user_ui_prefs SET mode = 'xis' WHERE user_id = ?").run(CARLOS);
-    assert.strictEqual(ui.getUserInterface(CARLOS, { socket: sock }).mode, 'lista', 'valor inválido no banco → padrão (LISTA NATIVA)');
+    assert.strictEqual(ui.getUserInterface(CARLOS, { socket: sock }).mode, 'buttons', 'valor inválido no banco → padrão (BOTÃO)');
     prefs.set(CARLOS, 'text', [CARLOS]);
     ok('7: formato incompatível (sem relay / modo seguro / lixo no banco) → TEXTO');
   } catch (e) {
@@ -403,15 +428,16 @@ async function main() {
   try {
     prefs.reset(JOao);
     // escolha feita com o JID "de dispositivo" em grupo
+    // valor legado gravado no banco: migra para o BOTÃO na leitura
     prefs.set('5511911111111:7@s.whatsapp.net', 'buttons2', [
       '5511911111111:7@s.whatsapp.net',
       JOao,
       JOao_LID,
     ]);
-    assert.strictEqual(prefs.get(JOao).mode, 'buttons2', 'PN encontra');
-    assert.strictEqual(prefs.get('5511911111111:12@s.whatsapp.net').mode, 'buttons2', 'com device encontra');
-    assert.strictEqual(prefs.get(JOao_LID).mode, 'buttons2', 'LID encontra a MESMA pessoa');
-    assert.strictEqual(ui.getUserInterface([JOao_LID, JOao], { socket: sock }).mode, 'buttons2', 'ctx com LID+PN resolve');
+    assert.strictEqual(prefs.get(JOao).mode, 'buttons', 'PN encontra (legado migrado)');
+    assert.strictEqual(prefs.get('5511911111111:12@s.whatsapp.net').mode, 'buttons', 'com device encontra');
+    assert.strictEqual(prefs.get(JOao_LID).mode, 'buttons', 'LID encontra a MESMA pessoa');
+    assert.strictEqual(ui.getUserInterface([JOao_LID, JOao], { socket: sock }).mode, 'buttons', 'ctx com LID+PN resolve');
 
     // e o inverso: escolha gravada pelo LID responde pelo PN
     prefs.reset(JOao);
@@ -423,7 +449,7 @@ async function main() {
     await run('modo', ['botao'], JOao_LID, GROUP, { ctx: { identidades: [JOao_LID] } });
     assert.strictEqual(prefs.get(JOao_LID).mode, 'buttons', 'comando com LID grava para a pessoa');
     assert.strictEqual(prefs.get(JOao).mode, 'buttons', 'e o PN enxerga a mesma escolha');
-    assert.strictEqual(prefs.get(GROUP).mode, 'lista', 'o GRUPO nunca vira dono de preferência');
+    assert.strictEqual(prefs.get(GROUP).mode, 'buttons', 'o GRUPO nunca vira dono de preferência');
     prefs.reset(JOao);
     ok('10: JID/LID/número com device → mesma preferência (sem contas duplicadas)');
   } catch (e) {
@@ -442,13 +468,13 @@ async function main() {
     await run('botaonovo', ['on'], CARLOS);
     assert.deepStrictEqual(
       [prefs.get(JOao).mode, prefs.get(MARIA).mode, prefs.get(CARLOS).mode],
-      ['html', 'buttons', 'buttons2'],
-      'três usuários, três modos independentes'
+      ['html', 'buttons', 'buttons'],
+      'três usuários, cada um com o seu modo (BOTÃO é um só)'
     );
     // trocar de novo não contamina
     await run('modo', ['texto'], MARIA);
     assert.strictEqual(prefs.get(JOao).mode, 'html', 'João intacto');
-    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons2', 'Carlos intacto');
+    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons', 'Carlos intacto');
     ok('11: nenhuma mistura — cada usuário tem exatamente o seu modo');
   } catch (e) {
     fail('11: mistura', e);
@@ -468,12 +494,16 @@ async function main() {
     assert.strictEqual(registry.resolveTrigger('modohtml').name, 'modohtml', '!modohtml (global do dono) intacto');
     assert.strictEqual(registry.skipped.length, 0, 'nenhum comando descartado no load');
 
-    // `!modo botao novo` (dois argumentos) e `!modo botãonovo`
+    /*
+     * `!modo botao novo` e `!modo botãonovo` são valores LEGADOS: continuam
+     * aceitos (ninguém perde a preferência) e caem no BOTÃO, que é o único
+     * modo de botões agora.
+     */
     prefs.reset(CARLOS);
     await run('modo', ['botao', 'novo'], CARLOS);
-    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons2', '!modo botao novo');
+    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons', '!modo botao novo → BOTÃO');
     await run('modo', ['botãonovo'], CARLOS);
-    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons2', '!modo botãonovo');
+    assert.strictEqual(prefs.get(CARLOS).mode, 'buttons', '!modo botãonovo → BOTÃO');
 
     // `!html on/off`
     await run('html', ['on'], CARLOS);

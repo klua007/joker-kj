@@ -135,6 +135,42 @@ function cartaoDeComando(cmd, opts = {}) {
     (t) => `<span class="tag ${escapeAttr(t.cls)}">${escapeHtml(t.texto)}</span>`
   );
 
+  /*
+   * MARKUP COMPACTO (padrão).
+   *
+   * O motivo é mensurável: com 470 comandos no catálogo, o documento do menu
+   * principal passava de 193 KB e ERA DIVIDIDO EM 3 CARDS — três mensagens
+   * seguidas no WhatsApp (o que parece spam). O culpado não era o conteúdo
+   * (nome + descrição continuam todos lá), era o *markup*: 244 bytes por
+   * comando só de `<article><div class="ico">…` repetido 470 vezes.
+   *
+   * A versão compacta achata o cartão em um `<li>` com os mesmos dados:
+   *   <li><b>!cmd</b><i>descrição</i><s>tag</s>?<button>Usar</button></li>
+   * O CSS já indexa `.cmd`/`.body`/`.desc`; aqui usamos `li.cmd-l` e o CSS
+   * cuida do resto (menus/html/styles.js). `data-cat` continua em cada linha —
+   * é ele que o filtro por aba usa.
+   *
+   * O modo verboso continua disponível (MENU_HTML_VERBOSE=1) para depurar.
+   */
+  const verboso = String(process.env.MENU_HTML_VERBOSE || '') === '1';
+  if (!verboso) {
+    return (
+      // SEM `data-cat` na linha: a `<section>` pai já declara a categoria e é
+      // dela que o filtro/busca parte. Repetir o atributo em 470 linhas custava
+      // ~12 KB — exatamente a folga que faltava para o menu caber em 1 card.
+      `<li class="cmd-l">` +
+      (emoji ? `<span class="ic">${escapeHtml(emoji)}</span>` : '') +
+      `<b>${escapeHtml(linha)}</b>` +
+      tags.join('') +
+      `<i>${escapeHtml(cmd.description || 'Sem descrição.')}</i>` +
+      // `mostrarUsar` = só nos cards de UMA categoria (poucos comandos), onde
+      // o botão "Usar" é útil. Nos cards do catálogo inteiro (470 itens) ele
+      // custava ~60 bytes × 470 = 28 KB e era a diferença entre 1 e 2 cards.
+      (opts.mostrarUsar ? botaoUsar(cmd, { prefix }) : '') +
+      '</li>'
+    );
+  }
+
   return (
     `<article class="cmd" data-cat="${escapeAttr(opts.categoria || '')}">` +
     (emoji ? `<div class="ico">${escapeHtml(emoji)}</div>` : '') +
@@ -180,6 +216,7 @@ function secaoDeCategoria(cat, comandos, opts = {}) {
       categoria: cat.id,
       emoji: opts.emojis === false ? null : opts.emojiDe ? opts.emojiDe(c) : '▸',
       compacto: opts.compacto,
+      mostrarUsar: opts.mostrarUsar,
     })
   );
   const vazio = '<p class="empty">Nenhum comando carregado nesta categoria.</p>';
@@ -191,7 +228,7 @@ function secaoDeCategoria(cat, comandos, opts = {}) {
     `<span class="pill">${escapeHtml(String(comandos.length))}</span>` +
     (cat.description ? `<span class="sec-desc">${escapeHtml(cat.description)}</span>` : '') +
     '</h2>' +
-    (cartoes.length ? cartoes.join('') : vazio) +
+    (cartoes.length ? `<ul class="cmds">${cartoes.join('')}</ul>` : vazio) +
     '</section>'
   );
 }

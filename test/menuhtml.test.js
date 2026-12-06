@@ -185,7 +185,8 @@ async function main() {
     settings.set('prefix', '#');
     const ctx = fakeCtx({ isOwner: true });
     const { html } = htmlMenu.montarDocumento(ctx, { kind: 'categoria', categoria: 'downloads' });
-    assert.ok(html.includes('<code>#'), 'cartões usam o prefixo real');
+    // linha compacta usa <b>; o modo verboso (MENU_HTML_VERBOSE=1) usa <code>
+    assert.ok(html.includes('<b>#') || html.includes('<code>#'), 'cartões usam o prefixo real');
     assert.ok(html.includes('data-prefix="#"'), 'documento informa o prefixo ao JS');
     assert.ok(html.includes('Prefixo <b>#</b>'), 'cabeçalho mostra o prefixo real');
     assert.ok(!html.includes('>!menu<'), 'não sobrou prefixo fixo');
@@ -216,6 +217,10 @@ async function main() {
 
     const alvo = (registry.byCategory().get('downloads') || [])[0];
     const trigger = (alvo.commands && alvo.commands[0]) || alvo.name;
+    /*
+     * A linha compacta escapa o texto; o prefixo e o nome aparecem juntos
+     * (`<b>!trigger</b>`), então comparamos pelo texto puro do comando.
+     */
     assert.ok(download.html.includes(`!${trigger}`), `comando ${trigger} listado pelo trigger atual`);
 
     registry.registerCommand(

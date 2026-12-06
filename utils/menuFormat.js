@@ -90,7 +90,7 @@ async function abrir(ctx, opts = {}) {
 
   /*
    * PREFERÊNCIA DO USUÁRIO (individual, global para aquela pessoa).
-   * Quem escolheu `!modo texto` / `!modo botao` / `!modo botao novo` NUNCA
+   * Quem escolheu `!modo texto` / `!modo botao` NUNCA
    * recebe card — independentemente do chat ou do flag global. Quem escolheu
    * `!modo html` recebe card quando o formato estiver permitido. Sempre houve
    * um jeito de pedir HTML mesmo com o global desligado (o usuário pediu),

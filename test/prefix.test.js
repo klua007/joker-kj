@@ -24,8 +24,17 @@ async function main() {
     ? fs.readFileSync(brandingFile, 'utf8')
     : null;
   const restaurar = () => {
-    if (brandingAntes !== null) fs.writeFileSync(brandingFile, brandingAntes);
+    if (brandingAntes !== null && !fs.existsSync(brandingFile)) {
+      fs.writeFileSync(brandingFile, brandingAntes);
+    }
   };
+  /*
+   * Neutralizar é APAGAR de verdade durante o teste. Antes só se lia o arquivo
+   * e o teste passava apenas em máquina sem `data/branding.json` (que é
+   * gitignored); com branding persistido o `prefix` gravado vencia o `.env` e
+   * o teste falhava — foi o que aconteceu aqui. Restaura no fim.
+   */
+  try { if (brandingAntes !== null) fs.rmSync(brandingFile, { force: true }); } catch (_) {}
 
   // 1) PREFIX do Termux (caminho) NUNCA pode virar o prefixo do bot
   clearCache();

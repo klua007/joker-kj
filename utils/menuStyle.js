@@ -152,21 +152,43 @@ function library() {
   );
 }
 
+/**
+ * Bloco de menu.
+ *
+ * Antes: cada linha ganhava um naipe rotativo (`♠ 〢`, `♦ 〢`, …) e todas as
+ * linhas ficavam com o mesmo peso visual — o resultado era um "bloco de texto"
+ * compacto e difícil de ler, justamente o que o dono reclamou.
+ *
+ * Agora a hierarquia é explícita:
+ *   ┃  !play              ← comando (monoespaçado, em destaque)
+ *   ┃  └ Reproduz música  ← descrição (recuada, abaixo)
+ *
+ * O espaçamento entre comandos é uma linha em branco: no WhatsApp é o único
+ * recurso confiável de respiro (não há margem real no texto).
+ */
 function section(
   name,
   lines = []
 ) {
-  const suits = ['♠', '♦', '♣', '♥', '🃏'];
+  const corpo = [];
+
+  for (const linha of lines) {
+    if (linha === null || linha === undefined) continue;
+    const texto = String(linha);
+    if (!texto) {
+      // separador pedido explicitamente pela lista
+      if (corpo.length && corpo[corpo.length - 1] !== '') corpo.push('');
+      continue;
+    }
+    corpo.push(`┃  ${texto}`);
+  }
 
   return [
-    `╭━━〔 🃏 ${name} 〕━━╮`,
-
-    ...lines.map(
-      (line, index) =>
-        `┃ ${suits[index % suits.length]} 〢 ${line}`
-    ),
-
-    '╰━━━━━━━━━━━━━━━━━━╯',
+    `╭───「 ${name} 」───╮`,
+    '┃',
+    ...corpo,
+    '┃',
+    '╰───────────────────╯',
   ].join('\n');
 }
 
@@ -277,6 +299,14 @@ function aliasText(
   ).join(', ');
 }
 
+/**
+ * Linhas de UM comando: o comando e, abaixo, a descrição REAL do registro.
+ *
+ * Aliases saíram daqui de propósito. O menu principal lista ~470 comandos; a
+ * linha "↳ Alias: …" quase dobrou o tamanho da mensagem e afogava o que
+ * importa (o comando e o que ele faz). Aliases continuam existindo e
+ * executando normalmente — o `!help <comando>` mostra todos.
+ */
 function commandLines(
   cmd,
   prefix
@@ -288,19 +318,22 @@ function commandLines(
     return [];
   }
 
+  const descricao =
+    clean(cmd && cmd.description);
+
   const lines = [
     `${prefix}${name}`,
   ];
 
-  const list =
-    aliases(
-      cmd,
-      prefix
-    );
+  if (descricao) {
+    const curta =
+      descricao.length > 72
+        ? descricao.slice(0, 69).trimEnd() + '…'
+        : descricao;
 
-  if (list.length) {
     lines.push(
-      `   ↳ Alias: ${list.join(', ')}`
+      `   └ ${curta}`,
+      ''
     );
   }
 
@@ -425,13 +458,21 @@ function renderCategoryText(
     const cmd
     of cmds || []
   ) {
-    lines.push(
-      ...commandLines(
+    const bloco =
+      commandLines(
         cmd,
         prefix
-      )
-    );
+      );
+
+    // separa comandos com UMA linha em branco (respiro), sem deixar buraco
+    // no fim do bloco
+    if (bloco.length) {
+      if (lines.length && lines[lines.length - 1] !== '') lines.push('');
+      lines.push(...bloco);
+    }
   }
+
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
 
   return [
     renderWelcome(ctx),
@@ -484,13 +525,19 @@ function renderFullList(
       const cmd
       of visible
     ) {
-      lines.push(
-        ...commandLines(
+      const bloco =
+        commandLines(
           cmd,
           prefix
-        )
-      );
+        );
+
+      if (bloco.length) {
+        if (lines.length && lines[lines.length - 1] !== '') lines.push('');
+        lines.push(...bloco);
+      }
     }
+
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
 
     blocks.push(
       section(

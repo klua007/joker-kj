@@ -3,8 +3,17 @@
 Menu interativo em **Rich HTML** enviado como card, com abas por categoria,
 busca e painel de comandos — no lugar do menu tradicional em texto/listas.
 
-O menu tradicional **continua existindo e continua sendo o padrão**. Nada foi
-removido: o HTML é um formato alternativo que o dono liga quando quiser.
+São **exatamente três interfaces** por usuário: **TEXTO**, **BOTÃO** e **HTML**
+(`!modo texto|botao|html`). O menu tradicional **continua existindo** e o BOTÃO
+é o padrão para quem nunca escolheu. Nada foi removido: o HTML é um formato
+alternativo que a pessoa (ou o dono, via `!modohtml on`) liga quando quiser.
+
+> **Um comando = uma mensagem.** O `!menu`/`&menu` no modo HTML envia **um único
+> card**. O catálogo inteiro (470 comandos) coube em **~112 KB**, abaixo do teto
+> de 120 KB por card — sem esconder nenhum comando. A divisão em vários cards
+> (§ do teto, mais abaixo) ficou só como rede de segurança para catálogos que
+> realmente não caibam, e o antigo "BOTÃO NOVO" (que mandava texto + botões em
+> dois envios) foi removido: o BOTÃO é um envio só.
 
 > **Mudou nesta versão (correção do botão “Usar”):** o botão parou de ser um
 > link `wa.me` (que **não navegava** — ver §5) e passou a **montar o comando no

@@ -156,11 +156,23 @@ function ctxMenu(extra = {}) {
     const semScript = html.replace(/<script[\s\S]*?<\/script>/g, '');
     assert.ok(!semScript.includes('🔎'));
     assert.ok(html.includes('getAttribute("data-emojis")==="0"'));
-    assert.ok(/>Usar</.test(html), 'botão Usar');
+    /*
+     * O botão "Usar" saiu do card do catálogo inteiro (ficava caro: ~28 KB de
+     * markup, o que empurrava o menu para 3 mensagens). Ele continua nos cards
+     * de UMA categoria, e ali o rótulo é texto puro mesmo com emojis off.
+     */
+    const cat = htmlMenu.montarDocumento(ctxMenu(), { kind: 'categoria', categoria: 'downloads' }).html;
+    assert.ok(/>Usar</.test(cat), 'botão Usar mantém o texto');
     assert.ok(html.includes('id="lua-up"') && html.includes('id="lua-cat-next"'), 'setas');
     htmlTheme.set({ emojis: true });
     const com = htmlMenu.montarDocumento(ctxMenu(), {}).html;
-    assert.ok(com.includes('class="logo"') && com.includes('class="ico"') && !com.includes('data-emojis="0"'));
+    // `ico` é o ícone do cartão grande; a linha compacta usa `ic`
+    assert.ok(
+      com.includes('class="logo"') &&
+        (com.includes('class="ico"') || com.includes('class="ic"')) &&
+        !com.includes('data-emojis="0"'),
+      'emojis de volta na origem'
+    );
   });
 
   await caso('10: identidade — nome, dono, conta conectada, prefixo', () => {

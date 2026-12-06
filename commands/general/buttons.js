@@ -3,7 +3,7 @@
  *
  * O `!botao on|off` vale só para QUEM mandou o comando (a preferência fica
  * guardada por usuário — ver commands/general/modo.js). O dono continua
- * podendo mexer no estilo global antigo com `!botao novo|legacy`.
+ * podendo mexer no estilo global antigo com `!botao legacy`.
  */
 
 'use strict';
@@ -71,7 +71,7 @@ async function status(ctx) {
       `│°ꨄ‍Sua interface: ${prefs.labelOf(who.mode)}`,
       `│°ꨄ‍Safe Mode: ${blocked ? 'BLOQUEANDO ⚠️' : 'NORMAL ✅'}`,
       '├・・・・・・・・・・・・',
-      `│°ꨄ‍${ctx.prefix}modo texto | botao | botao novo | html`,
+      `│°ꨄ‍${ctx.prefix}modo texto | botao | html`,
       `│°ꨄ‍${ctx.prefix}botoes novo`,
       `│°ꨄ‍${ctx.prefix}botoes legacy`,
       `│°ꨄ‍${ctx.prefix}botoes on`,

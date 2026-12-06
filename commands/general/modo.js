@@ -2,15 +2,17 @@
  * commands/general/modo.js — interface INDIVIDUAL de cada usuário.
  *
  *   !modo                    → mostra o modo atual e como trocar
- *   !modo texto              → TEXTO (padrão; imagem do menu + texto)
- *   !modo botao              → BOTÃO (listas convencionais que já existem)
- *   !modo botao novo         → BOTÃO NOVO (botões interativos nativos)
+ *   !modo texto              → TEXTO (imagem do menu + texto)
+ *   !modo botao              → BOTÃO (botões nativos + lista interativa)
  *   !modo html               → HTML (card de menu)
- *   !modo texto|padrao|reset → volta ao padrão (TEXTO)
+ *
+ * INTERFACES FINAIS: TEXTO · BOTÃO · HTML. O antigo "BOTÃO NOVO" foi removido
+ * (virou o BOTÃO); quem tinha essa preferência é migrado automaticamente.
+ *   !modo padrao|reset       → volta ao padrão (BOTÃO)
  *
  * Atalhos (mesma preferência, sem conflitar com comandos existentes):
  *   !texto                   → TEXTO
- *   !botaonovo on|off        → BOTÃO NOVO / TEXTO
+ *   !botaonovo on|off        → BOTÃO / TEXTO (alias mantido por compatibilidade)
  *   !html on|off             → HTML / TEXTO
  *   `!botao on|off`          → BOTÃO / TEXTO (o `on|off` neste comando; sem
  *                              argumento o `!botao` antigo continua com o
@@ -32,13 +34,12 @@ const USAGE = [
   'Escolha como *você* vê os menus em TODOS os chats.',
   'Ninguém mais é afetado; nada aqui muda o grupo.',
   '',
-  '▸ `!modo texto` — 📝 texto + imagem do menu (padrão)',
-  '▸ `!modo botao` — 🔘 listas/botões convencionais',
-  '▸ `!modo botao novo` — ✨ botões interativos nativos',
+  '▸ `!modo texto` — 📝 texto + imagem do menu',
+  '▸ `!modo botao` — 🔘 botões nativos + lista interativa',
   '▸ `!modo html` — 🌐 card HTML (quando disponível)',
-  '▸ `!modo reset` — volta ao padrão (texto)',
+  '▸ `!modo reset` — volta ao padrão (botão/lista nativa)',
   '',
-  'Atalhos: `!texto`, `!botaonovo on|off`, `!html on|off`, `!botao on|off`',
+  'Atalhos: `!texto`, `!botao on|off`, `!html on|off`, `!botaonovo on|off` (mesmo BOTÃO)',
 ].join('\n');
 
 function statusText(ctx, who) {
@@ -56,7 +57,7 @@ function statusText(ctx, who) {
   lines.push(
     '',
     '▸ Este é o SEU formato; os outros participantes têm o deles.',
-    `▸ Trocar: \`${ctx.prefix}modo texto\` · \`${ctx.prefix}modo botao\` · \`${ctx.prefix}modo botao novo\` · \`${ctx.prefix}modo html\``
+    `▸ Trocar: \`${ctx.prefix}modo texto\` · \`${ctx.prefix}modo botao\` · \`${ctx.prefix}modo html\``
   );
 
   return lines.join('\n');
@@ -105,7 +106,7 @@ async function apply(ctx, mode, opts = {}) {
     '▸ A escolha dos outros participantes não muda.',
     ...(aviso.length ? ['', ...aviso] : []),
     '',
-    `▸ Trocar: \`${ctx.prefix}modo\` · \`${ctx.prefix}modo texto\` · \`${ctx.prefix}modo botao\` · \`${ctx.prefix}modo botao novo\` · \`${ctx.prefix}modo html\``,
+    `▸ Trocar: \`${ctx.prefix}modo\` · \`${ctx.prefix}modo texto\` · \`${ctx.prefix}modo botao\` · \`${ctx.prefix}modo html\``,
     opts.extra || '',
   ]
     .filter((l) => l !== undefined && l !== null)
@@ -128,8 +129,8 @@ module.exports = [
     name: 'modo',
     commands: ['modo'],
     category: 'general',
-    description: 'Escolhe SUA interface de menus (texto, botão, botão novo, HTML).',
-    usage: '!modo [texto|botao|botao novo|html|reset]',
+    description: 'Escolhe SUA interface de menus (TEXTO, BOTÃO ou HTML).',
+    usage: '!modo [texto|botao|html|reset]',
     cooldown: 1000,
     execute: async (ctx) => {
       const args = (ctx.args || []).map((a) => String(a || '').trim()).filter(Boolean);
@@ -178,22 +179,29 @@ module.exports = [
   },
 
   {
+    /*
+     * COMPATIBILIDADE, NÃO INTERFACE.
+     *
+     * `!botaonovo` existia para a interface "BOTÃO NOVO", que foi removida.
+     * O comando fica como ALIAS do BOTÃO (é o mesmo modo) — quem já usava
+     * `!botaonovo on` continua sendo atendido e cai no BOTÃO.
+     */
     name: 'botaonovo',
     commands: ['botaonovo', 'botãonovo'],
     category: 'general',
-    description: 'Atalho: ativa/desativa SUA interface de BOTÃO NOVO.',
+    description: 'Atalho antigo: ativa/desativa SUA interface de BOTÃO.',
     usage: '!botaonovo on|off',
     cooldown: 1000,
     execute: async (ctx) => {
       const arg = String((ctx.args || [])[0] || '').trim().toLowerCase();
-      if (['on', '1', 'ligar', 'ativar', 'ativo'].includes(arg)) return apply(ctx, 'buttons2');
+      if (['on', '1', 'ligar', 'ativar', 'ativo'].includes(arg)) return apply(ctx, 'buttons');
       if (['off', '0', 'desligar', 'desativar'].includes(arg)) return apply(ctx, 'text');
       const who = userInterface.getUserInterface(ctx, ctx);
       return ctx.reply(
         [
-          `✨ *BOTÃO NOVO* — seu modo: ${prefs.labelOf(who.mode)}`,
+          `🔘 *BOTÃO* — seu modo: ${prefs.labelOf(who.mode)}`,
           '',
-          `▸ \`${ctx.prefix}botaonovo on\` — usar botões interativos`,
+          `▸ \`${ctx.prefix}botaonovo on\` — usar botões nativos`,
           `▸ \`${ctx.prefix}botaonovo off\` — voltar ao texto`,
           `▸ \`${ctx.prefix}modo\` — ver tudo`,
         ].join('\n')

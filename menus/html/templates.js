@@ -76,6 +76,19 @@ function setaVertical(id, dir, rotulo) {
 }
 
 /**
+ * Remove comentários CSS e os espaços que sobram nas bordas de cada regra.
+ * Não mexe em conteúdo (não toca em `url(...)` nem em strings): o card é
+ * gerado por nós e o CSS não usa comentários embutidos em valores.
+ */
+function minificarCss(css) {
+  return String(css || '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*\n\s*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
+
+/**
  * Documento HTML completo.
  * @param {object} info dados do bot/chat
  * @param {object} grupo { categorias, inicial, titulo, emoji, total }
@@ -95,6 +108,12 @@ function documento(info, grupo, opts = {}) {
         emojis,
         compacto: opts.compacto,
         avisoCorte: c.avisoCorte,
+        /*
+         * "Usar" só aparece quando o card mostra POUCOS comandos (uma
+         * categoria). No catálogo inteiro o botão não cabe no orçamento de
+         * UM card: 470 bots desses custavam ~28 KB.
+         */
+        mostrarUsar: (grupo.total || 0) <= 120,
       })
     )
     .join('');
@@ -179,7 +198,12 @@ function documento(info, grupo, opts = {}) {
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     `<title>${comp.escapeHtml(info.botName)} • ${comp.escapeHtml(grupo.titulo)}</title>` +
     travarAltura(info.altura) +
-    `<style>${buildCss({ visual: info.visual })}</style></head>` +
+    /*
+     * O CSS é montado com comentários (bons para manter, inúteis no payload).
+     * Eles iam inteiros para dentro de CADA card: ~2 KB por envio. Aqui o
+     * documento é limpo só na hora de embarcar — o fonte continua legível.
+     */
+    `<style>${minificarCss(buildCss({ visual: info.visual }))}</style></head>` +
     `<body data-prefix="${comp.escapeAttr(info.prefix)}"${emojis ? '' : ' data-emojis="0"'}><div class="wrap" id="lua-menu">` +
     `<div class="screens" id="lua-screens">${telaLista}${telaPainel}</div>` +
     barraVertical +

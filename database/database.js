@@ -899,7 +899,7 @@ const MIGRATIONS = [
     active INTEGER NOT NULL DEFAULT 1
   );`,
 
-  // 44 — INTERFACE POR USUÁRIO (TEXTO · BOTÃO · BOTÃO NOVO · HTML)
+  // 44 — INTERFACE POR USUÁRIO (TEXTO · BOTÃO · HTML)
   //
   // Preferência INDIVIDUAL de apresentação dos menus. Cada usuário escolhe a
   // sua; nada aqui é por grupo e nada altera a escolha de outra pessoa.

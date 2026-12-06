@@ -29,6 +29,15 @@ for (const f of ['lua-interactive-menus.db', 'lua-interactive-menus.db-wal', 'lu
 require('../database/database').open();
 require('../commands/loader').loadCommands(true);
 
+/*
+ * Prefixo do teste fixado em "!": `data/branding.json` é estado de execução
+ * (gitignored) e pode guardar outro prefixo de uma rodada anterior — aí todo
+ * `!comando` vira "o prefixo aqui é X" e o teste falha por ambiente, não por
+ * código. O `!prefixo`/prefixText.test.js já cobre o prefixo configurável.
+ */
+const settings = require('../database/settings');
+settings.set('prefix', '!');
+
 const safety = require('../utils/safety');
 safety.setSafeMode(false); // cards/listas liberados neste teste
 

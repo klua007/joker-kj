@@ -247,6 +247,20 @@ body{font-family:var(--lua-font,"Noto Sans",Roboto,"Helvetica Neue",Arial,sans-s
   display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .cmd .ex code{font-size:${s(11.5)};font-weight:500;color:var(--lua-text-secondary,#B9ADA0)}
 .cmd .top .go{margin-left:auto}
+/* ---------- comando (LINHA COMPACTA — usada no catálogo inteiro) ----------
+   Mesmos dados do cartão, sem o peso de markup que fazia o documento passar
+   de 1 card (era o que dividia o menu em 3 mensagens). Layout: prefixo do
+   ícone, nome do comando em destaque, descrição logo abaixo em uma linha. */
+ul.cmds{list-style:none;margin:0;padding:0}
+.cmd-l{display:grid;grid-template-columns:auto 1fr;column-gap:7px;padding:6px ${DIM.cartaoPadding}px;margin-bottom:5px;
+  border-radius:var(--lua-radius-sm);background:var(--lua-card,#1A1716);border:1px solid var(--lua-border-soft,rgba(255,255,255,.08))}
+.cmd-l .ic{font-size:${s(13)};line-height:1.5;text-align:center}
+.cmd-l b{font-family:var(--lua-font-mono,ui-monospace,Menlo,monospace);font-size:${s(13.5)};font-weight:700;
+  color:var(--lua-neon,#B62032);word-break:break-all}
+.cmd-l i{grid-column:2;font-style:normal;font-size:${s(12)};line-height:1.3;color:var(--lua-text-secondary,#B9ADA0);
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.cmd-l .go{grid-column:2;justify-self:start;margin-top:4px;padding:0 10px;min-height:26px;font-size:${s(12)}}
+.cmd-l .tag{grid-column:2;grid-row:2;justify-self:start;margin-top:2px}
 .go{flex:0 0 auto;min-height:${DIM.botaoUsar}px;display:inline-flex;align-items:center;padding:0 14px;border:0;
   border-radius:999px;font-size:${s(13)};font-weight:700;color:var(--lua-on-primary,#fff);cursor:pointer;
   background:linear-gradient(135deg,var(--lua-primary,#7A1D2D),var(--lua-primary-dark,#350A12));

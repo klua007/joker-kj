@@ -146,13 +146,13 @@ function useInteractiveMenu(ctx, modeOverride) {
 
   if (modeOverride === 'text') return false;
   if (chatMode === 'text') return false;
-  if (chatMode === 'html' && modeOverride !== 'buttons' && modeOverride !== 'buttons2') return false;
+  if (chatMode === 'html' && modeOverride !== 'buttons') return false;
 
   if (require('./safety').blocksInteractive()) {
     return false;
   }
 
-  if (modeOverride === 'buttons' || modeOverride === 'buttons2') return true;
+  if (modeOverride === 'buttons') return true;
   if (chatMode === 'buttons') return true;
 
   // nenhum override neste chat → comportamento global antigo
@@ -172,7 +172,7 @@ function useInteractiveMenu(ctx, modeOverride) {
  * ORDEM (a preferência do USUÁRIO ganha):
  *   1. `--texto` / forceTextMenu  → TEXTO
  *   2. escolha `!navegacao` deste chat (comportamento herdado)
- *   3. preferência INDIVIDUAL do usuário (texto/botão/botão novo/html)
+ *   3. preferência INDIVIDUAL do usuário (texto/botão/html)
  *   4. padrão global antigo (HTML ligado? botões ligados? texto)
  *
  * A preferência do usuário nunca é alterada por outro usuário e vale em todos
@@ -188,13 +188,15 @@ function menuModeFor(ctx, kind = 'main') {
 
   const who = userInterface.getUserInterface(ctx, ctx);
   /*
-   * LISTA NATIVA é o PADRÃO do produto e não é "modo global" — é o menu
-   * principal de verdade. Por isso ela vem antes do modo do chat/global:
-   * quem quer outro formato pede explicitamente (`!modo texto|botao|html`),
-   * e aí `who.saved` decide normalmente.
+   * Quem NUNCA escolheu recebe o BOTÃO na sua melhor forma: a LISTA NATIVA
+   * (menus/interactive + utils/interactiveMenus), que já cai sozinha para o
+   * texto numerado se o aparelho não aceitar. Vale antes do modo do chat/global
+   * para o padrão não ser trocado por um "!modohtml on" antigo do grupo.
+   * Quem escolheu explicitamente (`!modo botao`) recebe o renderizador de
+   * botões — é o `who.saved` logo abaixo.
    */
-  if (who.mode === 'lista' && !who.saved) {
-    return { mode: 'lista', source: 'default', reason: 'menu nativo (padrão)' };
+  if (who.mode === 'buttons' && !who.saved) {
+    return { mode: 'lista', source: 'default', reason: 'botão/lista nativa (padrão)' };
   }
   if (who.saved) {
     if (who.mode === 'html' && kind !== 'main' && kind !== 'admin' && kind !== 'membros' && kind !== 'categoria' && kind !== 'owner') {
@@ -228,7 +230,7 @@ async function sendMainMenu(ctx) {
   const choice = menuModeFor(ctx, 'main');
 
   /*
-   * LISTA NATIVA (novo padrão): o menu interativo de verdade — a janelinha de
+   * LISTA NATIVA (formato padrão do BOTÃO): o menu interativo de verdade — a janelinha de
    * seleção do WhatsApp, com seções, submenus e navegação.
    *
    * O envio mora em menus/interactive.js (catálogo) + utils/interactiveMenus.js
@@ -265,24 +267,6 @@ async function sendMainMenu(ctx) {
     return false;
   }
 
-  if (choice.mode === 'buttons2') {
-    const ok = await sendNewButtonsMainMenu(ctx);
-    if (ok) return true;
-    logger.info({ reason: 'BOTÃO NOVO não entregue' }, '[UI] menu cai para TEXTO');
-    await sendTextMainMenu(ctx);
-    return false;
-  }
-
-  if (choice.mode === 'quick') {
-    // BOTÃO NOVO didático: menu completo em texto + até 3 botões de atalho
-    await sendTextMainMenu(ctx);
-    const ok = await sendNewButtonsMainMenu(ctx, { quickOnly: true });
-    if (!ok) {
-      logger.info({ reason: 'BOTÃO NOVO não entregue' }, '[UI] mantendo o menu TEXTO');
-    }
-    return false;
-  }
-
   if (choice.mode === 'buttons') {
     if (useInteractiveMenu(ctx, 'buttons')) {
       return sendInteractiveMainMenu(ctx);
@@ -297,21 +281,19 @@ async function sendMainMenu(ctx) {
 }
 
 /**
- * BOTÃO NOVO — menu principal com botões interativos nativos.
+ * BOTÃO — menu principal com botões interativos nativos.
  * Mantém a identidade visual atual (texto do menu) e usa a imagem do menu no
- * cabeçalho quando o formato aceita.
+ * cabeçalho quando o formato aceita. Era o "BOTÃO NOVO"; virou o único BOTÃO
+ * quando a interface antiga de mesmo nome saiu.
  */
-async function sendNewButtonsMainMenu(ctx, opts = {}) {
+async function sendNativeButtonMainMenu(ctx, opts = {}) {
   ensureRegistered();
 
   const text = menuStyle.renderFullList(ctx, registry.byCategory(), registry.count());
   const finalText = menuTextSender.compose(ctx, text, { key: 'main' });
 
-  // `quickOnly` = o menu já saiu em texto (com imagem); aqui só os atalhos.
   const ok = await userInterface.sendNativeButtons(ctx, {
-    text: opts.quickOnly
-      ? `✨ *Atalhos* — ${CONFIG.bot.name}\n▸ Menu completo abaixo. Troque com ${ctx.prefix}modo.`
-      : finalText,
+    text: finalText,
     title: `🃏 ${CONFIG.bot.name}`,
     footer: `🃏 ${CONFIG.bot.name} • ${settings.effectivePrefix(ctx.remoteJid)}modo para trocar`,
     buttons: userInterface.navigationButtons(),
@@ -326,7 +308,7 @@ async function sendNewButtonsMainMenu(ctx, opts = {}) {
 }
 
 let uiButtonsRegistered = false;
-/** Handlers dos botões nativos do BOTÃO NOVO (mesma lógica dos comandos). */
+/** Handlers dos botões nativos do BOTÃO (mesma lógica dos comandos). */
 function registerUiButtons() {
   if (uiButtonsRegistered) return;
   uiButtonsRegistered = true;
@@ -346,7 +328,7 @@ module.exports = {
   sendMainMenu,
   sendInteractiveMainMenu,
   sendTextMainMenu,
-  sendNewButtonsMainMenu,
+  sendNativeButtonMainMenu,
   sendCategoryAsText,
   sendButtons: nav.sendButtons,
   useInteractiveMenu,
