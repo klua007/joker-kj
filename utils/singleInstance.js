@@ -1,75 +1,52 @@
-'use strict';
-
 /**
- * utils/singleInstance.js — evita duplicar bot no Termux
+ * utils/singleInstance.js — trava de instância única (compatibilidade).
  *
- * Cria um arquivo de lock em tmp/.lock com PID.
- * Se já existir e o PID ainda estiver vivo, aborta.
- * Limpa no shutdown.
+ * Este módulo nasceu como um PID em `tmp/.lock`. Ele tinha três furos:
+ *   1. `tmp/` pode ser limpo/apagado (ou não existir) — a trava sumia;
+ *   2. só valia para a mesma máquina, o que não cobre Termux + hospedagem;
+ *   3. PID é reaproveitado pelo sistema → falso "já está rodando".
+ *
+ * Agora a trava de verdade mora em `utils/sessionGuard.js`, DENTRO da pasta de
+ * sessão (quem aponta para a mesma sessão disputa o mesmo arquivo), com
+ * heartbeat, host e boot id. Este arquivo continua existindo porque o `index.js`
+ * e a documentação o citam — a API é a mesma.
  */
 
-const fs = require('fs');
-const path = require('path');
-const CONFIG = require('../config');
+'use strict';
+
+const guard = require('./sessionGuard');
 const logger = require('./logger').child('instance');
 
-const LOCK_FILE = path.join(CONFIG.paths.tmpDir, '.lock');
+/**
+ * Adquire a sessão. Retorna `true` quando pode seguir.
+ * Se outra instância viva estiver com a sessão, registra o motivo e devolve
+ * `false` — quem chama decide encerrar (o padrão do `index.js`).
+ */
+function acquireLock(opts = {}) {
+  const force = opts.force === true || process.argv.includes('--force');
+  const r = guard.acquire({ force });
 
-function isProcessAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (_) {
-    return false;
+  if (!r.ok) {
+    const h = r.holder || {};
+    logger.error(
+      { existingPid: h.pid, existingHost: h.host, existingInstance: h.instanceId },
+      'outra instância do bot já está rodando com esta sessão'
+    );
+    console.error(`\n❌ Outra instância do bot já está usando esta sessão`);
+    if (h.pid) console.error(`   PID ${h.pid}${h.host ? ` • ${h.host}` : ''}${h.startedAt ? ` • desde ${h.startedAt}` : ''}`);
+    console.error('   Suba UM só bot. Para verificar: npm run diagnostico');
+    console.error(`   Se tiver certeza de que a outra não existe: ./start.sh --force\n`);
   }
-}
 
-function acquireLock() {
-  try {
-    fs.mkdirSync(CONFIG.paths.tmpDir, { recursive: true });
-    if (fs.existsSync(LOCK_FILE)) {
-      try {
-        const content = fs.readFileSync(LOCK_FILE, 'utf-8').trim();
-        const pid = parseInt(content, 10);
-        if (pid && isProcessAlive(pid) && pid !== process.pid) {
-          logger.error({ existingPid: pid, currentPid: process.pid }, 'outra instância do bot já está rodando');
-          console.error(`\n❌ Outra instância do bot já está rodando (PID ${pid})`);
-          console.error(`   Se não estiver, remova manualmente: rm ${LOCK_FILE}`);
-          console.error(`   Ou use: ./start.sh --force\n`);
-          if (process.argv.includes('--force')) {
-            console.log('⚠️  --force detectado, removendo lock antigo...');
-            fs.rmSync(LOCK_FILE, { force: true });
-          } else {
-            process.exit(1);
-          }
-        } else {
-          // lock obsoleto
-          fs.rmSync(LOCK_FILE, { force: true });
-        }
-      } catch (_) {
-        try { fs.rmSync(LOCK_FILE, { force: true }); } catch (_) {}
-      }
-    }
-    fs.writeFileSync(LOCK_FILE, String(process.pid));
-    logger.info({ pid: process.pid, lock: LOCK_FILE }, 'lock adquirido');
-    return true;
-  } catch (err) {
-    logger.warn({ err: err.message }, 'falha ao adquirir lock, seguindo mesmo assim');
-    return false;
-  }
+  return r.ok;
 }
 
 function releaseLock() {
-  try {
-    if (fs.existsSync(LOCK_FILE)) {
-      const content = fs.readFileSync(LOCK_FILE, 'utf-8').trim();
-      if (parseInt(content, 10) === process.pid) {
-        fs.rmSync(LOCK_FILE, { force: true });
-        logger.info('lock liberado');
-      }
-    }
-  } catch (_) {}
+  guard.release();
 }
+
+/** Mantidos para compatibilidade com quem importa o caminho do lock. */
+const LOCK_FILE = guard.lockFile();
 
 module.exports = {
   acquireLock,

@@ -290,7 +290,137 @@ for (const m of ['scripts/chat-doctor', 'scripts/jogos-doctor', 'index.js', 'con
 
 /* ─────────── 5) interruptores e como isolar ──────────────────── */
 
-H('5) INTERRUPTORES (para isolar em segundos — não precisa editar código)');
+/* ─────────── 6) SESSÃO: existe? está íntegra? está duplicada? ────────── */
+
+H('5) SESSÃO DO WHATSAPP (identidade, integridade e duplicidade)');
+const sessaoDir = (CONFIG && CONFIG.paths && CONFIG.paths.sessionDir) || path.join(RAIZ, 'session');
+L(`pasta......: ${rel(sessaoDir)}`);
+
+// 6.1 — a pasta configurada é a que realmente tem os arquivos?
+const candidatas = ['sessao', 'session', 'sessions'].filter((d) => {
+  try {
+    return fs.statSync(path.join(RAIZ, d)).isDirectory();
+  } catch (_) {
+    return false;
+  }
+});
+const comCreds = candidatas.filter((d) => {
+  try {
+    return fs.existsSync(path.join(RAIZ, d, 'creds.json'));
+  } catch (_) {
+    return false;
+  }
+});
+if (comCreds.length > 1) {
+  L(`🔴 creds.json em MAIS DE UMA pasta: ${comCreds.join(', ')}`);
+  L('   ▸ O bot lê só a do SESSION_DIR. As outras podem ser sessões antigas.');
+  L('   ▸ Deixe UMA e guarde as outras em backup (não apague sem copiar).');
+} else if (!comCreds.length) {
+  L('🟡 nenhuma pasta com creds.json — o bot vai pedir pareamento novo.');
+} else {
+  L(`✅ creds.json em ${comCreds[0]}/ (e o SESSION_DIR aponta para ${path.basename(sessaoDir)})`);
+  if (path.basename(sessaoDir) !== comCreds[0]) {
+    L(`🟡 SESSION_DIR (${path.basename(sessaoDir)}) ≠ pasta com credenciais (${comCreds[0]})`);
+    L(`   ▸ Ajuste no .env: SESSION_DIR=./${comCreds[0]}`);
+  }
+}
+
+// 6.2 — a sessão está registrada?
+let registrar = 'sem creds.json';
+try {
+  const creds = JSON.parse(fs.readFileSync(path.join(sessaoDir, 'creds.json'), 'utf8'));
+  if (creds && creds.registered && creds.me) {
+    const num = String((creds.me && (creds.me.id || creds.me)) || '').split('@')[0].split(':')[0];
+    registrar = `REGISTRADA${num ? ` (número ...${num.slice(-4)})` : ''}`;
+  } else {
+    registrar = 'arquivo existe, mas sem registro completo';
+  }
+} catch (e) {
+  if (fs.existsSync(path.join(sessaoDir, 'creds.json'))) registrar = `ilegível (${(e && e.message) || e})`;
+}
+L(`registro...: ${registrar}`);
+try {
+  const st = fs.statSync(path.join(sessaoDir, 'creds.json'));
+  L(`alterado em: ${st.mtime.toLocaleString()} (${Math.round((Date.now() - st.mtimeMs) / 60000)} min atrás)`);
+} catch (_) {}
+try {
+  const qtd = fs.readdirSync(sessaoDir, { recursive: true }).length;
+  L(`arquivos...: ${qtd} (creds + chaves/pre-keys)`);
+} catch (_) {}
+
+// 6.2.1 — a sessão está COMPLETA? (creds sem pre-keys = identidade nova no boot)
+try {
+  const saude = require('../connection/sessionRecovery').sessionHealth();
+  if (!saude.creds) {
+    // já reportado acima
+  } else if (saude.completa) {
+    L(`integridade: ✅ completa (creds + ${saude.identityKeys} identity-key + ${saude.preKeys} pre-keys)`);
+  } else {
+    L('🔴 SESSÃO INCOMPLETA — pode gerar identidade nova e aviso de criptografia:');
+    L(`   creds.json: ${saude.creds ? 'sim' : 'NÃO'} • identity-key: ${saude.identityKeys} • pre-keys: ${saude.preKeys}`);
+    if (saude.registered && !saude.preKeys) {
+      L('   ▸ Registrada mas SEM pre-keys: o Baileys vai criar chaves novas no boot.');
+      L('   ▸ Se existe snapshot em backup/, prefira devolvê-lo a deixar o bot parear de novo:');
+      L('     npm run sessao:restaurar (ou copie backup/sessao-snapshot-*/ para a pasta da sessão)');
+    }
+  }
+} catch (_) {}
+
+// 6.3 — a sessão está versionada no git? (= mesma identidade em outra máquina)
+try {
+  const guard = require('../utils/sessionGuard');
+  const tracked = guard.sessionTrackedByGit();
+  if (tracked) {
+    L('🔴 A PASTA DE SESSÃO ESTÁ VERSIONADA NO GIT.');
+    L('   ▸ Um clone/cópia leva a MESMA identidade do WhatsApp para outra máquina.');
+    L('   ▸ Dois lugares com a mesma sessão = 440 + avisos de criptografia repetidos.');
+    L(`   ▸ Correção (não apaga do disco): git rm -r --cached ${path.basename(sessaoDir)}`);
+    L("     git commit -m 'sessao fora do git'");
+  } else {
+    L('✅ pasta de sessão fora do git (não viaja em clone/pull)');
+  }
+  if (guard.recentConflict && guard.recentConflict()) {
+    const c = guard.recentConflict();
+    L(`🔴 CONFLITO 440 registrado em ${c.at} • host ${c.host || '?'} • instância ${c.instanceId || '?'}`);
+    L('   ▸ Outra instância usou este número. Suba o bot em UM lugar só.');
+  }
+  L('');
+  L('Trava de instância (utils/sessionGuard):');
+  L(`  arquivo: ${rel(guard.lockFile())}`);
+  const st = guard.status ? guard.status() : null;
+  if (st) {
+    L(`  estado.: ${st.live ? 'OCUPADA por instância viva' : 'livre'} • pid ${st.pid || '—'} • host ${st.host || '—'}`);
+    if (st.live && !procs.length) L('  🔴 lock aponta instância viva, mas NENHUM processo node aparece — reinicie o bot.');
+  }
+} catch (e) {
+  L(`⚠️  utils/sessionGuard não carregou: ${(e && e.message) || e}`);
+}
+
+// 6.4 — snapshots de sessão disponíveis
+try {
+  const bdir = (CONFIG && CONFIG.paths && CONFIG.paths.backupDir) || path.join(RAIZ, 'backup');
+  const snaps = fs.readdirSync(bdir).filter((f) => f.startsWith('sessao-snapshot-')).sort();
+  L('');
+  L(`snapshots de sessão: ${snaps.length ? snaps.join(', ') : 'nenhum'}`);
+  if (snaps.length) {
+    const ultimo = path.join(bdir, snaps[snaps.length - 1]);
+    const temCreds = fs.existsSync(path.join(ultimo, 'creds.json'));
+    L(`  último: ${rel(ultimo)} (${temCreds ? 'com creds.json' : 'SEM creds.json'})`);
+  }
+} catch (_) {}
+
+// 6.5 — o que esperar no log
+L('');
+L('No log, estes marcadores contam a história da queda:');
+L('  [SOCKET_CREATE]              socket novo (geração, tempos, pasta)');
+L('  [SOCKET_OPEN]                conectou (instância, pid, sessão restaurada?)');
+L('  [SOCKET_CLOSE]               caiu (código, motivo, uptime, willReconnect)');
+L('  [CONNECTION_CONFLICT_STOPPED] 440 — outra sessão assumiu o número');
+L('  [SESSION_ARCHIVE]            credenciais arquivadas em _invalid/ (não apagadas)');
+L('  [PROCESS_EXIT]               o PROCESSO morreu (não foi o socket)');
+L('  [CREDS_SAVE] / [CREDS_SAVE_ERROR]  gravações de credenciais (fila)');
+
+H('6) INTERRUPTORES (para isolar em segundos — não precisa editar código)');
 const sw = [
   ['SAFE_CACHE', '1 = caches protegidos (novo) · 0 = caches padrão da biblioteca'],
   ['GROUP_META_CACHE', '1 = metadados de grupo em cache (novo) · 0 = consulta ao vivo'],

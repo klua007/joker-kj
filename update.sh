@@ -85,11 +85,79 @@ termux_gyp_fix() {
 }
 termux_gyp_fix
 
+# Pastas que podem guardar a sessão do WhatsApp (a do .env e as históricas).
+# TUDO que estiver aqui fica FORA do git: nem stash, nem reset, nem pull mexem.
+SESSION_DIRS=()
+for d in sessao session sessions; do
+  [ -d "$d" ] && SESSION_DIRS+=("$d")
+done
+
+session_pathspecs() {
+  local ps=()
+  local d
+  for d in "${SESSION_DIRS[@]:-}"; do
+    [ -n "$d" ] && ps+=(":(exclude)$d")
+  done
+  printf '%s\n' "${ps[@]}"
+}
+
+# Só conta como "alteração local" o que NÃO é sessão: credenciais mudam a cada
+# poucos minutos com o bot ligado e não podem impedir/forçar uma atualização.
+dirty_outside_session() {
+  local ps=()
+  local d
+  for d in "${SESSION_DIRS[@]:-}"; do [ -n "$d" ] && ps+=(":(exclude)$d"); done
+  if [ ${#ps[@]} -gt 0 ]; then
+    ! git diff --quiet -- . "${ps[@]}" || ! git diff --cached --quiet -- . "${ps[@]}"
+  else
+    ! git diff --quiet || ! git diff --cached --quiet
+  fi
+}
+
+# Depois do git: a sessão continua no disco? Se o commit remoto apagar a pasta
+# (já aconteceu: o commit 09aa9d0d removeu 16.495 arquivos de sessao/), o pull
+# apaga a sessão do aparelho e o bot pede pareamento novo. Aqui isso é detectado
+# e desfeito com o snapshot tirado minutos antes.
+session_after_git() {
+  local d
+  for d in "${SESSION_DIRS[@]:-}"; do
+    [ -n "$d" ] || continue
+    [ -f "$SNAP/$d/creds.json" ] || continue
+    if [ ! -f "$d/creds.json" ]; then
+      warn "A atualização APAGOU $d/creds.json — restaurando do snapshot..."
+      mkdir -p "$d"
+      cp -a "$SNAP/$d"/. "$d"/ 2>/dev/null || true
+      if [ -f "$d/creds.json" ]; then
+        ok "$d/ restaurada (sessão preservada, sem novo pareamento)"
+      else
+        err "Não consegui restaurar $d/. Cópia em: $SNAP/$d"
+      fi
+    fi
+  done
+}
+
+session_git_alert() {
+  local tracked
+  tracked=$(git ls-files -- "${SESSION_DIRS[@]:-}" 2>/dev/null | head -n 1)
+  if [ -n "$tracked" ]; then
+    warn "A pasta de sessão está VERSIONADA no git ($tracked)."
+    warn "Isso faz a MESMA identidade do WhatsApp existir em outra máquina (440/conflito)."
+    warn "Tire do git SEM apagar do disco:  git rm -r --cached ${SESSION_DIRS[0]} && git commit -m 'sessao fora do git'"
+  fi
+}
+
 SNAP="backup/pre-update-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$SNAP/database" "$SNAP/assets" "$SNAP/session" 2>/dev/null || true
+mkdir -p "$SNAP/database" "$SNAP/assets" 2>/dev/null || true
 [ -f .env ] && cp -a .env "$SNAP/" 2>/dev/null || true
 [ -f assets/menu.jpg ] && cp -a assets/menu.jpg "$SNAP/assets/" 2>/dev/null || true
-[ -d session ] && [ -n "$(ls -A session 2>/dev/null)" ] && cp -a session "$SNAP/session" 2>/dev/null || true
+for d in "${SESSION_DIRS[@]:-}"; do
+  [ -n "$d" ] || continue
+  if [ -n "$(ls -A "$d" 2>/dev/null)" ]; then
+    mkdir -p "$SNAP/$d" 2>/dev/null || true
+    cp -a "$d"/. "$SNAP/$d"/ 2>/dev/null || true
+    ok "Sessão copiada para o snapshot: $d/"
+  fi
+done
 [ -d logs ] && cp -a logs "$SNAP/logs" 2>/dev/null || true
 cp -a database/*.db* "$SNAP/database/" 2>/dev/null || true
 ok "Snapshot de segurança criado em $SNAP"
@@ -97,7 +165,22 @@ ok "Snapshot de segurança criado em $SNAP"
 restore_data() {
   local src="$1"
   [ -f "$src/.env" ] && cp -a "$src/.env" .env && ok ".env preservado"
-  if [ -d "$src/session" ] && [ -n "$(ls -A "$src/session" 2>/dev/null)" ]; then rm -rf session; cp -a "$src/session" session; ok "session/ preservada"; fi
+  # SESSÃO: copia por cima (merge) e só quando o snapshot tem mais que o lock.
+  # NADA de `rm -rf` — apagar credencial para "restaurar" é como o problema
+  # começou. Se a pasta atual já tem sessão registrada, o snapshot não a
+  # sobrescreve (evita voltar para chaves velhas).
+  for d in "${SESSION_DIRS[@]:-}"; do
+    [ -n "$d" ] || continue
+    if [ -d "$src/$d" ] && [ -n "$(ls -A "$src/$d" 2>/dev/null)" ]; then
+      if [ -s "$d/creds.json" ]; then
+        info "$d/ já tem sessão — snapshot guardado, sem sobrescrever"
+      else
+        mkdir -p "$d"
+        cp -a "$src/$d"/. "$d"/ 2>/dev/null || true
+        ok "$d/ restaurada do snapshot"
+      fi
+    fi
+  done
   [ -f "$src/assets/menu.jpg" ] && mkdir -p assets && cp -a "$src/assets/menu.jpg" assets/menu.jpg && ok "assets/menu.jpg preservado"
   if [ -d "$src/database" ] && [ -n "$(ls -A "$src/database" 2>/dev/null)" ]; then mkdir -p database; cp -a "$src/database"/. database/; ok "database preservado"; fi
   if [ -d "$src/logs" ]; then mkdir -p logs; cp -a "$src/logs"/. logs/ 2>/dev/null || true; fi
@@ -138,6 +221,7 @@ if [ -n "$ARCHIVE" ]; then
   fi
 else
   step "Modo Git — atualização via GitHub"
+  session_git_alert
   if [ ! -d .git ]; then err ".git não encontrado. cd ~ && git clone https://github.com/yanrpoliveira3108-bit/luas-bot-whats.git lua && cd lua && ./update.sh"; exit 1; fi
   if ! git remote get-url origin >/dev/null 2>&1; then err "Remote origin não configurado"; exit 1; fi
   ORIGIN_URL=$(git remote get-url origin)
@@ -163,12 +247,21 @@ else
   fi
 
   HAS_LOCAL_CHANGES=0
-  if ! git diff --quiet || ! git diff --cached --quiet; then HAS_LOCAL_CHANGES=1; fi
+  if dirty_outside_session; then HAS_LOCAL_CHANGES=1; fi
 
   if [ "$HAS_LOCAL_CHANGES" -eq 1 ]; then
     if [ "$FORCE" -eq 1 ]; then
       warn "Alterações locais detectadas — --force ativo, fazendo stash automático"
-      git stash push -m "auto-stash before update $(date +%Y%m%d-%H%M%S)" || true
+      # `--` com pathspec de exclusão: o stash guarda o código, NUNCA a sessão
+      # (guardar credenciais no stash as reverte para o snapshot do commit —
+      # foi exatamente o que invalidou a sessão em atualizações anteriores).
+      STASH_PS=()
+      for d in "${SESSION_DIRS[@]:-}"; do [ -n "$d" ] && STASH_PS+=(":(exclude)$d"); done
+      if [ ${#STASH_PS[@]} -gt 0 ]; then
+        git stash push -m "auto-stash before update $(date +%Y%m%d-%H%M%S)" -- . "${STASH_PS[@]}" || true
+      else
+        git stash push -m "auto-stash before update $(date +%Y%m%d-%H%M%S)" || true
+      fi
       ok "Alterações guardadas em stash"
     else
       err "Existem alterações locais em arquivos versionados."
@@ -335,6 +428,9 @@ else
   fi
 
   if [ "$DELETE_SOURCE" -eq 1 ]; then echo ""; clean_temp_source; fi
+
+  # rede de segurança final: sessão tem que continuar existindo após o git
+  session_after_git
 fi
 
 mkdir -p session tmp database logs backup assets

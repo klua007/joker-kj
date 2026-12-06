@@ -182,6 +182,13 @@ else
       echo "🛑 Desligamento solicitado pelo dono (!shutdown). Até logo!"
       break
     fi
+    if [ "$EXIT_CODE" -eq 3 ]; then
+      echo "🛑 Já existe OUTRO bot rodando com esta sessão."
+      echo "   Dois bots no mesmo número fazem o WhatsApp derrubar um (440) e"
+      echo "   reanunciar a criptografia — os contatos recebem o aviso de segurança."
+      echo "   Deixe UM só rodando. Para inspecionar: npm run diagnostico"
+      break
+    fi
     if [ "$EXIT_CODE" -eq 0 ]; then
       echo "👋 Encerrado normalmente (código 0)."
       echo "   Para iniciar novamente, rode: ./start.sh"

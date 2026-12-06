@@ -118,10 +118,44 @@ try {
   /* nunca impede o boot */
 }
 
-// single instance lock (evita duplicar bot no Termux)
+// single instance lock — agora DENTRO da pasta de sessão, com heartbeat e
+// identidade da máquina (utils/sessionGuard.js). Duas instâncias com a mesma
+// sessão derrubam uma à outra com 440 e forçam o WhatsApp a re-estabelecer a
+// criptografia das conversas (os avisos repetidos de "criptografia de ponta a
+// ponta"). Recusar a segunda instância é mais seguro do que as duas brigarem.
 const singleInstance = require('./utils/singleInstance');
-singleInstance.acquireLock();
-ui.ok('Instância única verificada');
+if (!singleInstance.acquireLock()) {
+  // Nada de apagar sessão/credenciais aqui: só não iniciar.
+  // Código 3 = "sessão ocupada", para o start.sh NÃO entrar em loop de restart
+  // (reiniciar em cima de outra instância só multiplica conexões 440).
+  process.exit(3);
+}
+ui.ok('Instância única verificada (lock na pasta da sessão)');
+
+// Sessão versionada no git = o mesmo "aparelho" existindo em mais de uma
+// máquina. Só avisa: nunca mexe no índice do git nem em arquivo de credencial.
+try {
+  const guard = require('./utils/sessionGuard');
+  const earlyLog = require('./utils/logger');
+  if (guard.sessionTrackedByGit()) {
+    const aviso =
+      'a pasta de sessão está VERSIONADA no git — um clone/cópia carrega a mesma ' +
+      'identidade do WhatsApp. Tire do git na sua máquina (os arquivos continuam no disco): ' +
+      'git rm -r --cached sessao && git commit -m "sessao fora do git"';
+    earlyLog.warn({ sessionDir: CONFIG.paths.sessionDir }, aviso);
+    console.log(`⚠️  ${aviso}`);
+  }
+  const conflito = guard.recentConflict();
+  if (conflito) {
+    const horas = Math.round((conflito.ageMs || 0) / 3600000);
+    console.error('⚠️  CONFLITO DE SESSÃO nas últimas 24h (o WhatsApp trocou a conexão por outra sessão deste número).');
+    console.error(`   Visto em ${conflito.at} • ${conflito.host || '?'} • instância ${conflito.instanceId || '?'} (há ~${horas}h)`);
+    console.error('   Verifique se o bot roda em outro aparelho/hospedagem com a MESMA pasta de sessão.');
+    console.error(`   Detalhes: ${guard.conflictFile()}`);
+  }
+} catch (_) {
+  /* diagnóstico nunca impede o boot */
+}
 
 // ── validação do .env: nunca inicializar sem dono ──────────────────────
 if (!CONFIG.owner.numbers.length) {
@@ -167,6 +201,20 @@ if (!youtubeEngine.ytdlpAvailable()) {
   console.log('[MOTORES] Sem yt-dlp, o YouTube usa o motor reserva (ytdl-core), que hoje costuma falhar');
   console.log('[MOTORES] com "Sign in to confirm you are not a bot". Rode: node scripts/downloads-doctor.js');
 }
+
+// A sessão existe no disco? Se a pasta foi esvaziada (um `pull` que traga um
+// commit que apaga `sessao/`, limpeza de tmp, sync…), devolve do snapshot local
+// ANTES de qualquer tentativa de conexão — sem isso o bot cairia em pareamento
+// novo, criando identidade nova e reanunciando a criptografia a todos.
+try {
+  const rec = require('./connection/sessionRecovery');
+  rec
+    .restoreFromSnapshotIfEmpty()
+    .then((r) => {
+      if (r && r.restaurado) console.log('🛟 Sessão recuperada do snapshot local (sem novo pareamento)');
+    })
+    .catch(() => {});
+} catch (_) {}
 
 // comandos/plugins
 const { loadCommands } = require('./commands/loader');
@@ -344,6 +392,35 @@ async function shutdown(signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+/*
+ * Saída do processo — o elo que faltava no diagnóstico.
+ *
+ * "A sessão cai e eu tenho que iniciar de novo" quase sempre é o PROCESSO
+ * morrendo (Termux matando por bateria, supervisor, OOM, exceção em callback
+ * nativo), e não o socket fechando: sem este handler, o log terminava no meio,
+ * sem dizer que o processo tinha saído nem com qual código.
+ *
+ * `exit` é síncrono: só libera o lock e escreve uma linha. Nada de conteúdo.
+ */
+process.on('exit', (code) => {
+  try {
+    require('./utils/sessionGuard').release();
+  } catch (_) {}
+  try {
+    logger.info(
+      {
+        instanceId: require('./utils/sessionGuard').currentInstanceId(),
+        pid: process.pid,
+        exitCode: code,
+        uptimeMs: Math.round(process.uptime() * 1000),
+      },
+      '[PROCESS_EXIT] processo do bot encerrado'
+    );
+    // o descritor pode estar em buffer: force a escrita antes de morrer
+    if (typeof logger.flush === 'function') logger.flush();
+  } catch (_) {}
+});
 
 /* --------------------------- interface / conexão ------------------------ */
 

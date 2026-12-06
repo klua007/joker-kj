@@ -29,6 +29,7 @@ const activity = require('../utils/activity');
 const pairing = require('./pairing');
 const sessionRecovery = require('./sessionRecovery');
 const sessionBacklog = require('../utils/sessionBacklog');
+const sessionGuard = require('../utils/sessionGuard');
 const metaAi = require('../utils/metaAi');
 
 let sock = null;
@@ -50,6 +51,7 @@ let reconnectInFlight = null;
 const reconnectHistory = [];
 let lastSessionSync = null;
 let conflictDetected = false;
+let openAt = 0; // quando a conexão atual abriu (para medir uptime no close)
 
 // Versão do protocolo usada no socket ATUAL (e se foi validada como atual).
 // O tratamento do 405 usa isso para decidir a retentativa controlada.
@@ -65,6 +67,17 @@ let cachedVersionInfo = null;
 // Diagnóstico focado no caminho de entrada. Desligado por padrão para não
 // acrescentar I/O ao runtime normal. Não registra texto/conteúdo de mensagens.
 const SOCKET_DIAG = process.env.PERF_DEBUG === '1' || process.env.SOCKET_DIAG === '1';
+
+/**
+ * Tempos de rede do socket. Os padrões são EXATAMENTE os da biblioteca
+ * (vendor/boruto-vk7-baileys/lib/Defaults) — nada muda no comportamento normal;
+ * ficam aqui para poder ajustar pelo `.env` sem editar código quando o sintoma
+ * é "envio pendurado" (timeout curto) ou "cai com rede ruim" (timeout longo).
+ */
+function envMs(nome, padrao) {
+  const n = Number(process.env[nome]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : padrao;
+}
 const socketInputStats = { upserts: 0, append: 0, notify: 0, other: 0, messages: 0, historyChats: 0, historyMessages: 0 };
 function messageTimestampMs(value) {
   if (value == null) return null;
@@ -774,6 +787,11 @@ async function connect({ phone, revalidateVersion = false } = {}) {
         ),
       },
       printQRInTerminal: false, // QR desabilitado por design
+      // tempos explícitos (padrões da biblioteca, ajustáveis por .env)
+      connectTimeoutMs: envMs('WA_CONNECT_TIMEOUT_MS', 20000),
+      keepAliveIntervalMs: envMs('WA_KEEPALIVE_MS', 30000),
+      defaultQueryTimeoutMs: envMs('WA_QUERY_TIMEOUT_MS', 60000),
+      retryRequestDelayMs: envMs('WA_RETRY_DELAY_MS', 250),
       browser: browserConfig,
       logger: baileysLogger(),
       generateHighQualityLinkPreview: false,
@@ -789,8 +807,20 @@ async function connect({ phone, revalidateVersion = false } = {}) {
       ...(semCacheSeguro ? {} : { userDevicesCache: safeNodeCache.criar() }),
     });
     logger.info(
-      { browser: browserConfig[0] + ' ' + browserConfig[1], markOnline },
-      'socket criado — aguardando connection.update'
+      {
+        browser: browserConfig[0] + ' ' + browserConfig[1],
+        markOnline,
+        tempos: {
+          connectTimeoutMs: envMs('WA_CONNECT_TIMEOUT_MS', 20000),
+          keepAliveIntervalMs: envMs('WA_KEEPALIVE_MS', 30000),
+          defaultQueryTimeoutMs: envMs('WA_QUERY_TIMEOUT_MS', 60000),
+          retryRequestDelayMs: envMs('WA_RETRY_DELAY_MS', 250),
+        },
+        sessionDir: CONFIG.paths.sessionDir,
+        // inventário (contagem), para separar "sessão completa" de "restos"
+        saude: sessionRecovery.sessionHealth(),
+      },
+      '[SOCKET_CREATE] socket criado — aguardando connection.update'
     );
 
     // metadados de grupo: cache + prazo nas consultas (as dos NOSSOS comandos
@@ -886,10 +916,67 @@ async function connect({ phone, revalidateVersion = false } = {}) {
 
 /* --------------------------- eventos Baileys ------------------------- */
 
+/*
+ * FILA DE GRAVAÇÃO DAS CREDENCIAIS
+ *
+ * `creds.update` pode disparar várias vezes em sequência (renovação de
+ * pre-keys, mudança de identidade). Antes cada evento chamava `saveCreds` na
+ * hora: duas gravações simultâneas no MESMO `creds.json` podem intercalar bytes
+ * e deixar o arquivo inválido — no boot seguinte isso vira `badSession`, e um
+ * novo pareamento (identidade nova) faz o WhatsApp reanunciar a criptografia
+ * nas conversas.
+ *
+ * Agora as gravações são SERIALIZADAS (uma de cada vez, na ordem dos eventos) e
+ * cada uma é medida. Nada de conteúdo/chave no log: só geração, duração e fila.
+ */
+let credsWriteChain = Promise.resolve();
+let credsWritesPending = 0;
+let credsWritesTotal = 0;
+
+function queueCredsSave(saveCreds, generation) {
+  credsWritesPending += 1;
+  credsWritesTotal += 1;
+  credsWriteChain = credsWriteChain.then(async () => {
+    const startedAt = Date.now();
+    try {
+      await saveCreds();
+      logger.info(
+        {
+          socketGeneration: generation,
+          ms: Date.now() - startedAt,
+          fila: credsWritesPending,
+          total: credsWritesTotal,
+        },
+        '[CREDS_SAVE] credenciais gravadas'
+      );
+    } catch (err) {
+      logger.error(
+        {
+          socketGeneration: generation,
+          errorName: err && err.name,
+          errorMessage: err && err.message,
+          ms: Date.now() - startedAt,
+        },
+        '[CREDS_SAVE_ERROR] falha ao gravar credenciais'
+      );
+    } finally {
+      credsWritesPending -= 1;
+    }
+  });
+  return credsWriteChain;
+}
+
 function wireEvents(sockRef, saveCreds, generation) {
   sockRef.ev.on('creds.update', (update) => {
-    if (generation !== activeGeneration) return;
-    Promise.resolve(saveCreds(update)).catch((err) => logger.error({ socketGeneration: generation, errorName: err.name, errorMessage: err.message }, '[CREDS_SAVE_ERROR]'));
+    if (generation !== activeGeneration) {
+      logger.info({ socketGeneration: generation, activeGeneration }, '[CREDS_UPDATE_IGNORED] socket antigo');
+      return;
+    }
+    logger.info(
+      { socketGeneration: generation, campos: update && typeof update === 'object' ? Object.keys(update).length : 0 },
+      '[CREDS_UPDATE] atualização de credenciais recebida'
+    );
+    queueCredsSave(saveCreds, generation);
   });
   sockRef.ev.on('connection.update', (update) => handleConnectionUpdate(update, sockRef, generation));
 
@@ -1121,13 +1208,27 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
     pairingCodeRequested = false;
     currentPhoneDigits = phoneDigitsFromJid(sockRef.user && sockRef.user.id) || currentPhoneDigits;
     lastSessionSync = { generation, state: 'open', at: new Date().toISOString() };
-    logger.info({ socketGeneration: generation, jid: sockRef.user && sockRef.user.id }, '[SOCKET_OPEN]');
+    openAt = openedAt;
+    logger.info(
+      {
+        socketGeneration: generation,
+        instanceId: sessionGuard.currentInstanceId(),
+        pid: process.pid,
+        jid: sockRef.user && sockRef.user.id,
+        registered: sessionWasRegistered,
+        sessao: sessionWasRegistered ? 'restaurada' : 'pareamento novo',
+      },
+      '[SOCKET_OPEN] conexão aberta'
+    );
     // Diagnóstico de identidade LID (comunidades dependem do LID da sessão).
     logger.info(
       { id: sockRef.user && sockRef.user.id, lid: sockRef.user && sockRef.user.lid, hasLid: !!(sockRef.user && sockRef.user.lid) },
       'identidade do bot (id + lid)'
     );
     sessionRecovery.backupCreds().catch(() => {});
+    // cópia da pasta INTEIRA da sessão (chaves/pre-keys), no máximo a cada 6h:
+    // é o que permite recuperar a sessão se uma atualização mexer nos arquivos
+    sessionRecovery.snapshotSession().catch(() => {});
     // Horário automático dos grupos (!horariogrupo): re-arma as programações
     // salvas e reconcilia o estado UMA vez (boot e reconexões, sem duplicar).
     try {
@@ -1145,7 +1246,24 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
     lastCloseReason = reason;
     reconnectHistory.push(Date.now());
     while (reconnectHistory.length && Date.now() - reconnectHistory[0] > 5 * 60 * 1000) reconnectHistory.shift();
-    logger.warn({ socketGeneration: generation, reason, statusCode }, '[SOCKET_CLOSE]');
+    const uptimeMs = openAt ? Date.now() - openAt : null;
+    logger.warn(
+      {
+        socketGeneration: generation,
+        instanceId: sessionGuard.currentInstanceId(),
+        pid: process.pid,
+        statusCode: statusCode == null ? null : statusCode,
+        codeName: reason,
+        reasonText: error && error.message,
+        uptimeMs,
+        willReconnect: statusCode !== DisconnectReason.loggedOut &&
+          statusCode !== DisconnectReason.connectionReplaced &&
+          statusCode !== DisconnectReason.badSession &&
+          statusCode !== DisconnectReason.forbidden &&
+          statusCode !== DisconnectReason.multideviceMismatch,
+      },
+      '[SOCKET_CLOSE] conexão fechada'
+    );
     if (sockRef === sock) sock = null; // só limpa se for o socket ATUAL (evita soquete antigo apagar o novo)
 
     if (skipCloseHandling) {
@@ -1212,7 +1330,19 @@ function handleConnectionUpdate(update, sockRef, generation = activeGeneration) 
       // loop de reconexão, não apagar auth e não disputar a sessão.
       conflictDetected = true;
       reconnectAttempts = 0;
-      logger.error({ socketGeneration: generation, statusCode, reason }, '[CONNECTION_CONFLICT_STOPPED]');
+      // evidência em arquivo (a sessão é compartilhada com outra instância)
+      sessionGuard.markConflict({ statusCode, reason, uptimeMs });
+      logger.error(
+        {
+          socketGeneration: generation,
+          statusCode,
+          reason,
+          instanceId: sessionGuard.currentInstanceId(),
+          host: require('os').hostname(),
+          dica: 'outra instância do bot está usando o mesmo número/sessão (Termux ou hospedagem)',
+        },
+        '[CONNECTION_CONFLICT_STOPPED] 440: conexão assumida por outra sessão — não reconectando'
+      );
       emitStatus({ type: 'failed', reason: friendlyCloseReason(statusCode) });
       return;
     }

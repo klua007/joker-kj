@@ -6,6 +6,21 @@ PROJECT="$(cd "$(dirname "$0")" && pwd)"
 FINAL="$HOME/Joker-KJ.zip"
 TMP="$HOME/.Joker-KJ-build.zip"
 
+# A sessão NÃO entra no zip por padrão.
+# Motivo: `sessao/` é a IDENTIDADE do WhatsApp do aparelho (creds.json + chaves
+# privadas). Levar essa pasta para outro celular/hospedagem faz os dois usarem o
+# MESMO dispositivo registrado → o WhatsApp derruba um com 440 (connection
+# replaced) → o sobrevivente reanuncia o dispositivo → todo contato recebe de
+# novo "as mensagens agora usam criptografia de ponta a ponta" e "esta empresa
+# agora usa um serviço seguro da Meta". Além disso, o zip circula por aí.
+# Para transferir de propósito: ./update-zip.sh --com-sessao
+INCLUIR_SESSAO=0
+for arg in "$@"; do
+  case "$arg" in
+    --com-sessao|--with-session) INCLUIR_SESSAO=1 ;;
+  esac
+done
+
 echo
 echo "╭━━━〔 🃏 〕━━━╮"
 echo "┃ ATUALIZAR ZIP ┃"
@@ -119,10 +134,21 @@ echo "📦 Projeto: $PROJECT"
 
 cd "$PROJECT" || exit 1
 
-# -r = recursivo
-# -0 = sem compressão, muito mais rápido
-# "." = literalmente tudo dentro do projeto
-zip -r -0 -q "$TMP" .
+# -r = recursivo / -0 = sem compressão (mais rápido)
+# "." = tudo dentro do projeto, MENOS os segredos de sessão.
+EXCLUDES=(
+    "sessao/*" "session/*" "sessions/*"
+    ".git/*" "backup/*" "logs/*" "tmp/*"
+    "*.log" "data/sends.jsonl"
+    "sessao-snapshot-*" "creds.json" "creds.json.bak" "*.session" "*.session-journal"
+)
+if [ "$INCLUIR_SESSAO" -eq 1 ]; then
+    echo "⚠️  --com-sessao: o zip vai levar credenciais do WhatsApp."
+    echo "   Use só para MUDAR de aparelho e desligue o bot antigo antes."
+    zip -r -0 -q "$TMP" .
+else
+    zip -r -0 -q "$TMP" . -x "${EXCLUDES[@]}"
+fi
 
 if [ $? -ne 0 ]; then
     echo "❌ Erro ao criar ZIP."
