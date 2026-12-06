@@ -598,6 +598,12 @@ interfaces: TEXTO, BOTÃO e HTML.
 Se o formato escolhido não estiver disponível no aparelho/canal, a pessoa
 recebe TEXTO e a mensagem do `!modo` informa o motivo — o bot nunca fica mudo.
 
+**O menu mostra só o que a pessoa pode usar.** Os três formatos aplicam a mesma
+regra (`utils/menuVisibility`, igual à do `checkGate`): comando `ownerOnly` só
+aparece para o dono; `adminOnly`, só para dono ou admin/X9 no grupo. Com o
+catálogo atual: membro vê 297, admin vê 399, dono vê 470 — e os três formatos
+mostram exatamente o mesmo conjunto para a mesma pessoa.
+
 **Prefixo:** todo comando exige o prefixo definido pelo dono (`!prefixo <char>`
 ou `BOT_PREFIX`), e todas as mensagens de ajuda/menus mostram o prefixo real
 (com `$`, aparece `$menu`). Duas exceções propositais, para quem ainda não sabe

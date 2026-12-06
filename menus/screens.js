@@ -16,6 +16,7 @@ const { registry } = require('../engine/plugins');
 const { displayName } = require('../engine/interactionEngine');
 const { commandEmoji } = require('../utils/commandEmoji');
 const menuStyle = require('../utils/menuStyle');
+const visibilidade = require('../utils/menuVisibility');
 const MENUS = require('./index');
 
 const run = (name, args = []) => (c) => commandHandler.runByName(c, name, args);
@@ -81,18 +82,19 @@ function categoryScreen(id, title, emoji, category) {
 
 /** Linhas dinâmicas de uma categoria: mesma fonte do loader/registry. */
 function categoryRows(ctx, category, idPrefix = 'cmd') {
+  /*
+   * Só entra no botão o que ESTA pessoa pode executar. A regra mora em
+   * utils/menuVisibility (mesma do texto e do HTML) — antes o menu de botão
+   * listava os 71 comandos de dono para qualquer membro.
+   */
   const commands =
-    (
+    visibilidade.filtrar(
       registry
         .byCategory()
         .get(String(category || '')) ||
-      []
-    )
-      .filter(
-        command =>
-          command &&
-          !command.hidden
-      );
+      [],
+      ctx
+    );
 
   return commands.map(command => {
     const alias =

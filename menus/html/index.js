@@ -220,7 +220,7 @@ function montarPaginas(ctx, opts = {}) {
   const data = require('./data');
   const info = montarInfo(ctx, opts.kind || 'main');
   const kind = String(opts.kind || 'main');
-  const baseGroup = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria);
+  const baseGroup = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria, ctx);
   // `inicial` é o foco da aba; `alvoKind` (no info) garante que as páginas
   // sejam do MESMO menu (admin continua admin, membros continua membros)
   if (opts.foco) {
@@ -348,7 +348,7 @@ function montarDocumento(ctx, opts = {}) {
   const data = require('./data');
   const info = montarInfo(ctx, opts.kind || 'main');
   const kind = String(opts.kind || 'main');
-  const grupo = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria);
+  const grupo = data.grupoDoMenu(kind === 'categoria' ? 'categoria' : kind, opts.categoria, ctx);
   if (opts.foco) {
     grupo.inicial = String(opts.foco);
     grupo.kind = String(opts.foco);

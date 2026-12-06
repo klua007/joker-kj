@@ -8,6 +8,11 @@ São **exatamente três interfaces** por usuário: **TEXTO**, **BOTÃO** e **HTM
 é o padrão para quem nunca escolheu. Nada foi removido: o HTML é um formato
 alternativo que a pessoa (ou o dono, via `!modohtml on`) liga quando quiser.
 
+> **Cada pessoa vê o que pode usar.** O card respeita `ownerOnly`/`adminOnly`
+> (mesma regra de `utils/menuVisibility`, usada também no TEXTO e no BOTÃO):
+> membro vê 297 comandos, admin 399, dono 470 — e o total no cabeçalho conta
+> só os visíveis.
+>
 > **Um comando = uma mensagem.** O `!menu`/`&menu` no modo HTML envia **um único
 > card**. O catálogo inteiro (470 comandos) coube em **~112 KB**, abaixo do teto
 > de 120 KB por card — sem esconder nenhum comando. A divisão em vários cards

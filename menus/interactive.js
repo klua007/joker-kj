@@ -41,10 +41,11 @@ function prefixo(ctx) {
 }
 
 /** Lista só os triggers PRINCIPAIS de uma categoria (sem aliases). */
-function comandosDaCategoria(categoria) {
+function comandosDaCategoria(categoria, ctx) {
   const { registry } = require('../engine/plugins');
   const lista = registry.byCategory().get(String(categoria)) || [];
-  return lista.filter((c) => !c.hidden);
+  // mesma regra de visibilidade do texto/botão/HTML
+  return require('../utils/menuVisibility').filtrar(lista, ctx);
 }
 
 function triggerOf(cmd) {
@@ -133,7 +134,7 @@ function registrarAcoes() {
       await ctx.reply('⚠️ Categoria desconhecida.');
       return;
     }
-    const cmds = comandosDaCategoria(origem);
+    const cmds = comandosDaCategoria(origem, ctx);
     if (!cmds.length) {
       await ctx.reply(`⚠️ A categoria *${CATEGORIAS[chave].titulo}* não tem comandos carregados.`);
       return;
@@ -189,7 +190,7 @@ function registrarAcoes() {
 
   /* ---- MINI GAMES ---- */
   interactiveMenus.registerAction('games', async (ctx) => {
-    const cmds = comandosDaCategoria('games');
+    const cmds = comandosDaCategoria('games', ctx);
     if (!cmds.length) {
       await ctx.reply('⚠️ Nenhum jogo carregado neste bot.');
       return;

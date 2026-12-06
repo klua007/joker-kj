@@ -12,6 +12,9 @@ const MENUS =
 const joker =
   require('./jokerVoice');
 
+const visibilidade =
+  require('./menuVisibility');
+
 const TITLES = {
   general: '𝙂𝙀𝙍𝘼𝙇',
   owner: '𝘿𝙊𝙉𝙊',
@@ -454,9 +457,10 @@ function renderCategoryText(
 
   const lines = [];
 
+  // só entra no menu o que ESTA pessoa pode executar (dono/admin)
   for (
     const cmd
-    of cmds || []
+    of visibilidade.filtrar(cmds, ctx)
   ) {
     const bloco =
       commandLines(
@@ -508,12 +512,10 @@ function renderFullList(
     of orderedCategories(cats)
   ) {
     const visible =
-      (commands || [])
-        .filter(
-          cmd =>
-            cmd &&
-            !cmd.hidden
-        );
+      visibilidade.filtrar(
+        commands,
+        ctx
+      );
 
     if (!visible.length) {
       continue;
@@ -550,11 +552,25 @@ function renderFullList(
     );
   }
 
+  /*
+   * O total mostrado é o que a pessoa REALMENTE vê nesta chamada — não o
+   * `total` do registro (que inclui comandos de dono/admin para todo mundo).
+   */
+  const visiveis = orderedCategories(cats).reduce(
+    (n, [, commands]) =>
+      n +
+      visibilidade.filtrar(
+        commands,
+        ctx
+      ).length,
+    0
+  );
+
   blocks.push(
     section(
       '𝙄𝙉𝙁𝙊',
       [
-        `Total: ${total} comandos`,
+        `Total: ${visiveis} comandos`,
         `Ajuda: ${prefix}help <comando>`,
         `Botões: ${prefix}menubotao`,
       ]

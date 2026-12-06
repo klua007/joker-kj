@@ -13,9 +13,14 @@
 
 const MENUS = require('../index');
 const { registry } = require('../../engine/plugins');
+const visibilidade = require('../../utils/menuVisibility');
 
-/** Categorias em ordem, com dados do registro. */
-function listarCategorias() {
+/**
+ * Categorias em ordem, com dados do registro.
+ * @param {object} [ctx] quem está vendo — comandos de dono/admin só entram
+ *   para quem pode executá-los (mesma regra do menu de texto e do botão).
+ */
+function listarCategorias(ctx = {}) {
   let porCategoria = new Map();
   try {
     porCategoria = registry.byCategory();
@@ -30,7 +35,7 @@ function listarCategorias() {
     // 'settings' é um menu especial (mostra estado das configurações, não uma
     // lista de comandos) — segue no formato tradicional, igual ao audit espera.
     if (menu.id === 'settings') continue;
-    const comandos = (porCategoria.get(menu.id) || []).filter((c) => !c.hidden);
+    const comandos = visibilidade.filtrar(porCategoria.get(menu.id), ctx);
     vistas.add(menu.id);
     categorias.push({
       id: menu.id,
@@ -49,7 +54,7 @@ function listarCategorias() {
   // (criada por plugin novo): entra no fim, para não ficar invisível.
   for (const [id, comandos] of porCategoria) {
     if (vistas.has(id) || id === 'settings') continue;
-    const visiveis = comandos.filter((c) => !c.hidden);
+    const visiveis = visibilidade.filtrar(comandos, ctx);
     if (!visiveis.length) continue;
     categorias.push({
       id,
@@ -66,8 +71,8 @@ function listarCategorias() {
 }
 
 /** Total de comandos que aparecem nos menus HTML. */
-function totalDeComandos(categorias) {
-  return (categorias || listarCategorias()).reduce((n, c) => n + c.count, 0);
+function totalDeComandos(categorias, ctx = {}) {
+  return (categorias || listarCategorias(ctx)).reduce((n, c) => n + c.count, 0);
 }
 
 /**
@@ -88,8 +93,8 @@ const GRUPOS = {
  * @param {string} kind 'main' | 'admin' | 'membros' | 'owner' | 'categoria'
  * @param {string} [categoria] usada quando kind = 'categoria'
  */
-function grupoDoMenu(kind, categoria) {
-  const todas = listarCategorias();
+function grupoDoMenu(kind, categoria, ctx = {}) {
+  const todas = listarCategorias(ctx);
   const grupo = GRUPOS[kind] || GRUPOS.main;
   let categorias;
   if (kind === 'categoria') {
@@ -106,7 +111,7 @@ function grupoDoMenu(kind, categoria) {
     emoji: grupo.emoji,
     categorias,
     inicial,
-    total: totalDeComandos(categorias),
+    total: totalDeComandos(categorias, ctx),
   };
 }
 

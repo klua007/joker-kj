@@ -85,16 +85,14 @@ async function sendCategoryAsText(
   category,
   title
 ) {
+  // mesma regra de visibilidade dos outros formatos (dono/admin)
   const cmds =
-    (
+    require('./menuVisibility').filtrar(
       registry
         .byCategory()
         .get(category) ||
-      []
-    ).filter(
-      cmd =>
-        cmd &&
-        !cmd.hidden
+      [],
+      ctx
     );
 
   if (!cmds.length) {
