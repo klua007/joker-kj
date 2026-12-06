@@ -8,7 +8,7 @@
  *
  * INTERFACES FINAIS: TEXTO · BOTÃO · HTML. O antigo "BOTÃO NOVO" foi removido
  * (virou o BOTÃO); quem tinha essa preferência é migrado automaticamente.
- *   !modo padrao|reset       → volta ao padrão (BOTÃO)
+ *   !modo padrao|reset       → volta ao padrão (TEXTO)
  *
  * Atalhos (mesma preferência, sem conflitar com comandos existentes):
  *   !texto                   → TEXTO
@@ -37,7 +37,7 @@ const USAGE = [
   '▸ `!modo texto` — 📝 texto + imagem do menu',
   '▸ `!modo botao` — 🔘 botões nativos + lista interativa',
   '▸ `!modo html` — 🌐 card HTML (quando disponível)',
-  '▸ `!modo reset` — volta ao padrão (botão/lista nativa)',
+  '▸ `!modo reset` — volta ao padrão (TEXTO)',
   '',
   'Atalhos: `!texto`, `!botao on|off`, `!html on|off`, `!botaonovo on|off` (mesmo BOTÃO)',
 ].join('\n');

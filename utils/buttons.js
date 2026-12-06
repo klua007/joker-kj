@@ -173,7 +173,7 @@ function useInteractiveMenu(ctx, modeOverride) {
  *   1. `--texto` / forceTextMenu  → TEXTO
  *   2. escolha `!navegacao` deste chat (comportamento herdado)
  *   3. preferência INDIVIDUAL do usuário (texto/botão/html)
- *   4. padrão global antigo (HTML ligado? botões ligados? texto)
+ *   4. padrão TEXTO (ou o `!modohtml on` global, quando ligado)
  *
  * A preferência do usuário nunca é alterada por outro usuário e vale em todos
  * os chats — é exatamente o que o pedido exige.
@@ -188,16 +188,8 @@ function menuModeFor(ctx, kind = 'main') {
 
   const who = userInterface.getUserInterface(ctx, ctx);
   /*
-   * Quem NUNCA escolheu recebe o BOTÃO na sua melhor forma: a LISTA NATIVA
-   * (menus/interactive + utils/interactiveMenus), que já cai sozinha para o
-   * texto numerado se o aparelho não aceitar. Vale antes do modo do chat/global
-   * para o padrão não ser trocado por um "!modohtml on" antigo do grupo.
-   * Quem escolheu explicitamente (`!modo botao`) recebe o renderizador de
-   * botões — é o `who.saved` logo abaixo.
+   * ESCOLHA DO USUÁRIO — sempre vence.
    */
-  if (who.mode === 'buttons' && !who.saved) {
-    return { mode: 'lista', source: 'default', reason: 'botão/lista nativa (padrão)' };
-  }
   if (who.saved) {
     if (who.mode === 'html' && kind !== 'main' && kind !== 'admin' && kind !== 'membros' && kind !== 'categoria' && kind !== 'owner') {
       return { mode: 'text', source: 'user', reason: 'HTML só para menus' };
@@ -205,6 +197,14 @@ function menuModeFor(ctx, kind = 'main') {
     return { mode: who.mode, source: 'user', reason: who.reason || 'preferência do usuário' };
   }
 
+  /*
+   * SEM ESCOLHA = TEXTO — é o padrão definido pelo dono (`!modo` sem escolha
+   * mostra TEXTO, e o menu sai em texto com a imagem, que funciona em qualquer
+   * aparelho). Só um ajuste EXPLÍCITO de quem administra o chat/instalação
+   * passa na frente: a navegação fixada do chat e o `!modohtml on` global.
+   * O `buttons_enabled` NÃO entra aqui: ele nasce ligado no `.env`, então não
+   * é uma escolha — quem quiser botões pede com `!modo botao`.
+   */
   if (chatMode === 'text') return { mode: 'text', source: 'chat', reason: 'navegação deste chat' };
   if (chatMode === 'html') return { mode: 'html', source: 'chat', reason: 'navegação deste chat' };
   if (chatMode === 'buttons') return { mode: 'buttons', source: 'chat', reason: 'navegação deste chat' };
@@ -213,10 +213,7 @@ function menuModeFor(ctx, kind = 'main') {
   if (menuFormat.htmlAtivo() && menuFormat.htmlPermitido()) {
     return { mode: 'html', source: 'global', reason: 'modo HTML global' };
   }
-  if (settings.buttonsEnabled() && !require('./safety').blocksInteractive()) {
-    return { mode: 'buttons', source: 'global', reason: 'botões globais' };
-  }
-  return { mode: 'text', source: 'default', reason: 'padrão' };
+  return { mode: 'text', source: 'default', reason: 'padrão: texto' };
 }
 
 /**

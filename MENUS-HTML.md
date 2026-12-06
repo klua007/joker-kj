@@ -4,7 +4,7 @@ Menu interativo em **Rich HTML** enviado como card, com abas por categoria,
 busca e painel de comandos — no lugar do menu tradicional em texto/listas.
 
 São **exatamente três interfaces** por usuário: **TEXTO**, **BOTÃO** e **HTML**
-(`!modo texto|botao|html`). O menu tradicional **continua existindo** e o BOTÃO
+(`!modo texto|botao|html`). O menu tradicional **continua existindo** e o TEXTO
 é o padrão para quem nunca escolheu. Nada foi removido: o HTML é um formato
 alternativo que a pessoa (ou o dono, via `!modohtml on`) liga quando quiser.
 

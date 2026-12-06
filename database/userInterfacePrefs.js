@@ -9,11 +9,12 @@
  *
  * INTERFACES FINAIS: exatamente TRÊS — TEXTO · BOTÃO · HTML.
  *
- * Duas escolhas antigas continuam aceitas na LEITURA e caem no BOTÃO, para
- * ninguém perder a preferência:
- *   - `buttons2` (o antigo "BOTÃO NOVO", removido como interface própria);
- *   - `lista` (LISTA NATIVA, que nada mais é do que o BOTÃO renderizado como
- *     lista — `settings.normalizeNavigationMode` já tratava assim).
+ * Duas escolhas antigas continuam aceitas na LEITURA, para ninguém perder a
+ * preferência:
+ *   - `buttons2` (o antigo "BOTÃO NOVO", removido como interface própria) cai
+ *     no BOTÃO, que é o que ele sempre foi;
+ *   - `lista` (LISTA NATIVA) cai no TEXTO — é o que o dono definiu: a lista
+ *     nativa é a forma de texto do menu.
  * Nada é apagado do banco: a linha antiga continua lá e é reinterpretada.
  *
  * Regras de identidade (a razão deste arquivo existir):
@@ -35,7 +36,11 @@ const { prepare } = require('./database');
 const MODES = Object.freeze(['text', 'buttons', 'html']);
 
 const ALIASES = Object.freeze({
-  text: ['texto', 'text', 'txt'],
+  /*
+   * A LISTA NATIVA entra em TEXTO: sem escolha o usuário recebe TEXTO, e quem
+   * tinha `lista` gravado vai para o mesmo lugar.
+   */
+  text: ['texto', 'text', 'txt', 'lista', 'list', 'nativo', 'menulista', 'menuinterativo'],
   /*
    * O BOTÃO absorveu o antigo "BOTÃO NOVO": os aliases antigos continuam
    * aceitos (quem tinha o costume de digitar `!botaonovo` não quebra), mas
@@ -44,8 +49,6 @@ const ALIASES = Object.freeze({
   buttons: [
     'botao', 'botão', 'botoes', 'botões', 'button', 'buttons',
     'botaonovo', 'botãonovo', 'botao novo', 'botão novo', 'novobotao', 'interativo',
-    // a LISTA NATIVA é o BOTÃO renderizado como lista (mesma família)
-    'lista', 'list', 'nativo', 'menu', 'menulista', 'menuinterativo',
   ],
   html: ['html', 'card', 'webview'],
 });
@@ -58,12 +61,11 @@ const LABELS = Object.freeze({
 });
 
 /**
- * O padrão do produto: BOTÃO — que já sai como lista nativa do WhatsApp quando
- * o aparelho aceita. Quem não configurou nada recebe o menu com opções
- * clicáveis; se o aparelho/versão não aceitar, o próprio envio cai para TEXTO
- * sem que a pessoa perceba.
+ * O padrão do produto: TEXTO. Quem nunca escolheu (ou resetou com `!modo`)
+ * recebe o menu completo em texto com a imagem — um formato que funciona em
+ * qualquer aparelho, sem depender de botões/listas do WhatsApp.
  */
-const DEFAULT_MODE = 'buttons';
+const DEFAULT_MODE = 'text';
 
 function nowIso() {
   return new Date().toISOString();

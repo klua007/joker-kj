@@ -73,11 +73,15 @@ async function main() {
     ok('1: !vida cria personagem');
   } catch (e) { fail('1: !vida', e); }
 
-  /* 2) !menu (botões ON) envia UMA lista nativa com imagem no cabeçalho */
+  /* 2) !menulista envia UMA lista nativa com imagem no cabeçalho          */
+  /*
+   * O padrão do `!menu` é TEXTO (sem escolha = TEXTO). A lista nativa virou
+   * comando próprio (`!menulista`) e continua sendo UM envio só.
+   */
   try {
     sent.length = 0;
-    const ctx = await ctxFor(sock, mkMsg({ message: { conversation: '!menu' } }));
-    await commandHandler.runByName(ctx, 'menu');
+    const ctx = await ctxFor(sock, mkMsg({ message: { conversation: '!menulista' } }));
+    await commandHandler.runByName(ctx, 'menulista');
     const list = sent.find((s) => s.content && Array.isArray(s.content.interactiveButtons));
     assert.ok(list, 'enviou lista nativa (interactiveButtons)');
     assert.ok(Buffer.isBuffer(list.content.image), 'imagem do menu acompanha a lista (mesma mensagem)');
@@ -95,7 +99,7 @@ async function main() {
     assert.ok(ids.some((i) => /^lua:menu:main:/.test(i)), 'opções do menu nativo presentes');
     assert.ok(ids.includes('lua:menu:main:comandos'), 'opção MENU DE COMANDOS');
     assert.strictEqual(sent.length, 1, 'exatamente uma mensagem (sem foto separada)');
-    ok('2: !menu com lista nativa + imagem');
+    ok('2: !menulista com lista nativa + imagem');
   } catch (e) { fail('2: !menu lista', e); }
 
   /* 3) !trabalho abre tela de profissões */
